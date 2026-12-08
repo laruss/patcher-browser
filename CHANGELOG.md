@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1-alpha.15
+
+Updates the desktop browser from Electron 45.0.0 to Electron 45.6.1,
+bringing in Chromium 156.0.8078.129 and upstream browser fixes.
+
+Requires macOS 13 (Ventura) or later on Apple Silicon. Download this alpha
+manually from GitHub Releases.
+
 ## 0.1.1-alpha.14
 
 This release fixes browser tab focus, hard reloads and Settings navigation.
