@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.1-alpha.16
+
+- **Organize tabs.** Select several tabs, group them by color, and collapse a
+  group or save it to the bookmarks bar. Press ⌘⇧A to search open and recently
+  closed tabs. Use the ⋮ menu beside the address bar to show or hide the tab
+  strip and bookmarks bar independently.
+- **Bring over bookmarks and tabs.** Choose **⋮ → Import bookmarks and tabs…**
+  in a web tab. Pick a Chromium browser profile or a file, review the links,
+  then open selected pages or save them to a folder. Existing tabs and
+  bookmarks stay in place.
+- **Retry failed pages.** Press ⌘R on an error page to reload that tab. When
+  you open a link in a new tab, its address stays visible while the page loads.
+- **Keep recurring automations scheduled.** A temporary problem reaching the
+  target thread no longer disables future runs.
+
+Updates Electron to 45.7.0. Requires macOS 13 (Ventura) or later on Apple Silicon.
+Download this alpha manually from GitHub Releases.
+
 ## 0.1.1-alpha.15
 
 Updates the desktop browser from Electron 45.0.0 to Electron 45.6.1,
