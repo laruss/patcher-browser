@@ -10,7 +10,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import Database from "better-sqlite3";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   claimAutomationScheduledRun,
   closeAutomationRun,
@@ -49,6 +49,7 @@ function createScheduledAutomation(
   db: Db,
   nextRunAt: number,
   id = "auto_test",
+  targetThreadId?: string,
 ) {
   return createAutomation(db, {
     id,
@@ -63,6 +64,7 @@ function createScheduledAutomation(
     runMode: "agent",
     execution: {
       mode: "agent",
+      targetThreadId,
       prompt: "do it",
       providerId: "codex",
       model: "gpt-5",
@@ -395,6 +397,117 @@ describe("automation data access", () => {
     });
     expect(closed?.status).toBe("skipped");
     expect(closed?.skipReason).toBe("empty output");
+  });
+});
+
+describe("scheduled runs targeting an existing thread", () => {
+  const thread = {
+    id: "thr_target",
+    status: "idle",
+    archivedAt: null,
+    deletedAt: null,
+  };
+
+  function setup(firstLookup: unknown) {
+    const db = createTestDb();
+    const due = createScheduledAutomation(db, 60_000, "due", thread.id);
+    const later = createScheduledAutomation(db, 120_000, "later", thread.id);
+    const get = vi.fn().mockResolvedValue(thread);
+    if (firstLookup instanceof Error) get.mockRejectedValueOnce(firstLookup);
+    else get.mockResolvedValueOnce(firstLookup);
+    const send = vi.fn();
+    const patcher = {
+      ...createAutomationServicePatcher(),
+      sdk: {
+        hosts: { list: async () => [{ status: "connected" }] },
+        threads: { get, send, spawn: vi.fn() },
+      },
+    };
+    const sweep = (now: number) =>
+      sweepDueAutomations(patcher, db, {
+        pluginDataDir: "/tmp",
+        serverUrl: "http://127.0.0.1:38986",
+        now,
+      });
+    return { db, due, later, send, sweep };
+  }
+
+  it.each([
+    ["HTTP 503", Object.assign(new Error("Unavailable"), { status: 503 })],
+    ["a generic 404", Object.assign(new Error("Not found"), { status: 404 })],
+    ["a malformed response", {}],
+    ["starting", { ...thread, status: "starting" }],
+    ["stopping", { ...thread, status: "stopping" }],
+  ])("retries only the due schedule after %s", async (_, result) => {
+    const { db, due, later, send, sweep } = setup(result);
+
+    await sweep(60_000);
+    expect(send).not.toHaveBeenCalled();
+    expect(getAutomation(db, due.id)).toMatchObject({
+      enabled: true,
+      nextRunAt: due.nextRunAt,
+      runCount: 0,
+      lastRunStatus: "failed",
+    });
+    expect(getAutomation(db, later.id)).toEqual(later);
+    expect(
+      listAutomationRuns(db, { automationId: due.id, limit: 1 }),
+    ).toMatchObject([{ status: "failed", finishedAt: 60_000 }]);
+
+    await sweep(70_000);
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ threadId: thread.id }),
+    );
+    expect(getAutomation(db, due.id)).toMatchObject({
+      nextRunAt: 120_000,
+      runCount: 1,
+      lastRunStatus: "running",
+    });
+  });
+
+  it.each([
+    ["archived", { ...thread, archivedAt: 50_000 }],
+    ["error", { ...thread, status: "error" }],
+  ])("skips only this occurrence for %s", async (reason, result) => {
+    const { db, due, later, send, sweep } = setup(result);
+    await sweep(60_000);
+    expect(send).not.toHaveBeenCalled();
+    expect(getAutomation(db, due.id)).toMatchObject({
+      enabled: true,
+      nextRunAt: 120_000,
+    });
+    expect(getAutomation(db, later.id)).toEqual(later);
+    expect(
+      listAutomationRuns(db, { automationId: due.id, limit: 1 }),
+    ).toMatchObject([
+      { status: "skipped", skipReason: expect.stringContaining(reason) },
+    ]);
+  });
+
+  it.each([
+    [
+      "a missing thread",
+      Object.assign(new Error("Thread not found"), {
+        status: 404,
+        code: "thread_not_found",
+      }),
+    ],
+    ["a deleted thread", { ...thread, deletedAt: 50_000 }],
+  ])("disables both schedules for %s", async (_, result) => {
+    const { db, due, later, send, sweep } = setup(result);
+
+    await sweep(60_000);
+    expect(send).not.toHaveBeenCalled();
+    for (const { id } of [due, later]) {
+      expect(getAutomation(db, id)).toMatchObject({
+        enabled: false,
+        nextRunAt: null,
+      });
+    }
+    expect(getAutomation(db, due.id)?.lastRunStatus).toBe("failed");
+    expect(getAutomation(db, later.id)?.lastError).toBe(
+      "target thread deleted",
+    );
   });
 });
 
