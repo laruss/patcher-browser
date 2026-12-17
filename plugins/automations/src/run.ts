@@ -36,6 +36,11 @@ const sdkThreadSchema = z
   .passthrough();
 type SdkThread = z.infer<typeof sdkThreadSchema>;
 
+const threadNotFoundErrorSchema = z.object({
+  status: z.literal(404),
+  code: z.literal("thread_not_found"),
+});
+
 const projectGoneErrorSchema = z
   .object({
     status: z.literal(404),
@@ -63,14 +68,6 @@ function renderAutomationDueMessage(args: {
   prompt: string;
 }): string {
   return `[Patcher automation due:${args.automationId}]\n\n${args.prompt}`;
-}
-
-function isThreadReusable(thread: SdkThread): boolean {
-  return (
-    thread.deletedAt === null &&
-    thread.archivedAt === null &&
-    (thread.status === "idle" || thread.status === "active")
-  );
 }
 
 interface AgentRunArgs {
@@ -167,19 +164,38 @@ async function reuseTargetThreadForRun(
       await patcher.sdk.threads.get({ threadId: args.targetThreadId }),
     );
   } catch (error) {
-    closeRunForUnusableTargetThread(patcher, db, {
+    if (!threadNotFoundErrorSchema.safeParse(error).success) throw error;
+    closeRunForDeletedTargetThread(patcher, db, {
       ...args,
       detail: errorMessage(error),
     });
     return;
   }
 
-  if (!isThreadReusable(thread)) {
-    closeRunForUnusableTargetThread(patcher, db, {
+  if (thread.deletedAt !== null) {
+    closeRunForDeletedTargetThread(patcher, db, {
       ...args,
-      detail: "missing, deleted, archived, or not runnable",
+      detail: "deleted",
     });
     return;
+  }
+
+  // These states may last indefinitely. Keep the next scheduled occurrence
+  // instead of retrying the same run every sweep.
+  if (thread.archivedAt !== null || thread.status === "error") {
+    closeAutomationRun(db, {
+      runId: args.run.id,
+      status: "skipped",
+      skipReason:
+        thread.archivedAt !== null
+          ? "Target thread is archived"
+          : "Target thread is in an error state",
+      now: Date.now(),
+    });
+    return;
+  }
+  if (thread.status !== "idle" && thread.status !== "active") {
+    throw new Error(`Target thread ${thread.id} is ${thread.status}`);
   }
 
   setAutomationRunThread(db, {
@@ -209,13 +225,7 @@ async function reuseTargetThreadForRun(
   });
 }
 
-/**
- * The target thread is gone or unusable — a deliberate disable, not a
- * transient dispatch failure: close the run failed and leave the automation
- * disabled instead of invoking the schedule rollback (which would re-enable
- * and re-arm it).
- */
-function closeRunForUnusableTargetThread(
+function closeRunForDeletedTargetThread(
   patcher: Pick<PatcherPluginApi, "log">,
   db: Db,
   args: AgentRunArgs & { targetThreadId: string; detail: string },
