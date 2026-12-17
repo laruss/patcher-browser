@@ -655,6 +655,53 @@ describe("BrowserSurfaceView", () => {
     expect(attach.mock.calls.at(-1)?.[0].url).toBe("https://example.com/popup");
   });
 
+  it("keeps the link address in a new tab until the destination commits", () => {
+    const tabId = "browser-popup:1";
+    const url = "https://example.com/result";
+    const listeners = new Set<PatcherDesktopBrowserStateHandler>();
+    const onPopup = vi.fn();
+    seedLoadedTab("search", "https://www.google.com/search?q=example");
+    renderSurface({
+      ...createNoopDesktopBrowserApi(),
+      onPopup,
+      onState(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    act(() => {
+      onPopup.mock.calls.at(-1)?.[0]({
+        kind: "opened",
+        openerTabId: "search",
+        tabId,
+        url,
+      });
+    });
+    const address = screen.getByRole("combobox") as HTMLInputElement;
+    expect(address.value).toBe(url);
+
+    const push = (url: string, isLoading: boolean) => {
+      act(() => {
+        for (const listener of listeners) {
+          listener({
+            tabId,
+            url,
+            isLoading,
+            title: null,
+            canGoBack: false,
+            canGoForward: false,
+            errorText: null,
+          });
+        }
+      });
+    };
+    push("", true);
+    expect(address.value).toBe(url);
+    expect(screen.getByRole("button", { name: "Stop loading" })).toBeTruthy();
+    push("https://example.org/redirected", false);
+    expect(address.value).toBe("https://example.org/redirected");
+  });
+
   // Real popups: the shell created the window and chose the tab id, because the
   // page had its `window.open()` handle before this surface heard of the tab.
   it("adopts a popup the shell created, and drops it when it closes itself", () => {

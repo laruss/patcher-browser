@@ -163,6 +163,7 @@ import {
   PATCHER_DESKTOP_BROWSER_SNAPSHOT_TREE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_BOUNDS_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_PRINT_CHANNEL,
   PATCHER_DESKTOP_BROWSER_PAGE_SECURITY_CHANNEL,
   PATCHER_DESKTOP_BROWSER_END_AUTOMATION_CHANNEL,
@@ -402,6 +403,11 @@ const patcherBrowserApi: PatcherDesktopBrowserApi = {
   },
   setVisible(request): void {
     ipcRenderer.send(PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL, request);
+  },
+  showErrorPage(tabId): void {
+    ipcRenderer.send(PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL, {
+      tabId,
+    });
   },
   onState(listener): PatcherDesktopBrowserUnsubscribe {
     browserStateListeners.add(listener);

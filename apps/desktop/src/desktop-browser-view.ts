@@ -426,6 +426,8 @@ export interface BrowserViewEntry {
    */
   overlayActive: boolean;
   visible: boolean;
+  /** The app is showing this tab's error screen while the native view is hidden. */
+  errorPageVisible: boolean;
   /**
    * Chromium's id for the find request this tab is currently showing, or null
    * when nothing is being searched for.
@@ -521,8 +523,7 @@ export interface BrowserViewEntry {
    *
    * Null falls back to the page's own visibility, which is all the shell had to
    * go on before: the panel is a native view, so it had to be hidden whenever
-   * the page was. That fallback is wrong in one case the renderer can see and
-   * the shell cannot — the page is hidden because the app is drawing its
+   * the page was. That fallback is wrong when the app is drawing its
    * "page unavailable" screen where the page was, and that screen covers the
    * page's rect, not the panel's. Chromium keeps DevTools usable on a failed
    * load, and a failed load is exactly when they are worth having.
@@ -761,6 +762,7 @@ export interface DesktopBrowserViewManager extends ReturnType<
   goBack(args: HostScopedTabArgs): void;
   goForward(args: HostScopedTabArgs): void;
   reload(args: HostScopedTabArgs): void;
+  /** Includes a tab showing its error screen. False lets the host window reload. */
   reloadVisiblePage(args: {
     hostWindow: DesktopBrowserHostWindow;
     ignoreCache: boolean;
@@ -936,7 +938,9 @@ export interface DesktopBrowserViewManager extends ReturnType<
     args: HostScopedRequestArgs<PatcherDesktopBrowserSetBoundsRequest>,
   ): void;
   setVisible(
-    args: HostScopedRequestArgs<PatcherDesktopBrowserSetVisibleRequest>,
+    args: HostScopedRequestArgs<PatcherDesktopBrowserSetVisibleRequest> & {
+      errorPage?: boolean;
+    },
   ): void;
   /**
    * Scale a tab's page.
@@ -2267,6 +2271,22 @@ export function createDesktopBrowserViewManager(
     );
   }
 
+  function setEntryVisibility(
+    entry: BrowserViewEntry,
+    visible: boolean,
+    errorPage = false,
+  ): void {
+    const wasVisible = entry.visible;
+    entry.visible = visible;
+    entry.errorPageVisible = errorPage;
+    applyEntryVisibility(entry, entry.hostWindow);
+    // Focus once on show for Edit-menu commands and Cmd+C. A redundant sync
+    // must leave focus in the address bar, as must the app's error screen.
+    if (visible && !wasVisible && !entry.view.webContents.isDestroyed()) {
+      entry.view.webContents.focus();
+    }
+  }
+
   /**
    * Capture the (still visible) view, push the bitmap to the renderer as its
    * resize placeholder, and only then hide the view. The capture result is
@@ -3391,6 +3411,7 @@ export function createDesktopBrowserViewManager(
       runtimeCleanup: new Set(),
       overlayActive: false,
       visible: false,
+      errorPageVisible: false,
       findRequestId: null,
       cdp: null,
       pendingDialog: null,
@@ -4091,29 +4112,15 @@ export function createDesktopBrowserViewManager(
     },
     attach({ hostWindow, request }) {
       const key = browserViewKey(hostWindow, request.tabId);
-      const existing = entries.get(key) ?? null;
-      // A freshly-created entry starts hidden, so its prior visibility is false.
-      const wasVisible = existing?.visible ?? false;
       const entry =
-        existing ??
+        entries.get(key) ??
         createEntry({
           desiredBounds: request.bounds,
           hostWindow,
           tabId: request.tabId,
         });
       setEntryDesiredBounds({ bounds: request.bounds, entry, hostWindow });
-      entry.visible = request.visible;
-      applyEntryVisibility(entry, hostWindow);
-      // Focus on a real not-visible → visible transition so a freshly-mounted
-      // active tab (shown via attach, not setVisible) wires the Edit-menu
-      // copy/cut/paste roles and Cmd+C to this view's webContents.
-      if (
-        request.visible &&
-        !wasVisible &&
-        !entry.view.webContents.isDestroyed()
-      ) {
-        entry.view.webContents.focus();
-      }
+      setEntryVisibility(entry, request.visible);
       if (entry.shellCreated) {
         // A popup the renderer is adopting: it arrived with its page, and
         // loading into it would navigate away from the flow it was opened for.
@@ -4178,7 +4185,7 @@ export function createDesktopBrowserViewManager(
       const entry = [...entries.values()].find(
         (entry) =>
           entry.hostWindow.webContents.id === hostWindow.webContents.id &&
-          entry.visible &&
+          (entry.visible || entry.errorPageVisible) &&
           !entry.view.webContents.isDestroyed(),
       );
       if (!entry) return false;
@@ -4818,22 +4825,9 @@ export function createDesktopBrowserViewManager(
         entry.view.webContents.setAudioMuted(request.muted);
       });
     },
-    setVisible({ hostWindow, request }) {
+    setVisible({ hostWindow, request, errorPage }) {
       withEntry({ hostWindow, tabId: request.tabId }, (entry) => {
-        const wasVisible = entry.visible;
-        entry.visible = request.visible;
-        applyEntryVisibility(entry, hostWindow);
-        // Focus the view only on a real not-visible → visible transition so the
-        // Edit-menu copy/cut/paste roles and Cmd+C target this view's
-        // webContents (the focused one). Skip redundant re-syncs so we never
-        // yank focus away from the React address bar mid-interaction.
-        if (
-          request.visible &&
-          !wasVisible &&
-          !entry.view.webContents.isDestroyed()
-        ) {
-          entry.view.webContents.focus();
-        }
+        setEntryVisibility(entry, request.visible, errorPage);
       });
     },
     beginWindowResize(hostWindow) {

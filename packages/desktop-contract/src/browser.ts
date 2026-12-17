@@ -242,10 +242,7 @@ export type PatcherDesktopBrowserTabRef = z.infer<
   typeof patcherDesktopBrowserTabRefSchema
 >;
 
-/**
- * Current navigation state of a browser view, pushed main → renderer on every
- * relevant `webContents` event. A snapshot of live state — never a queue ladder.
- */
+/** Live navigation state pushed by the shell. The URL can be empty before the first commit. */
 export const patcherDesktopBrowserStateSchema = z
   .object({
     tabId: z.string().min(1),
@@ -2559,6 +2556,8 @@ export interface PatcherDesktopBrowserApi
   stop(tabId: string): void;
   setBounds(request: PatcherDesktopBrowserSetBoundsRequest): void;
   setVisible(request: PatcherDesktopBrowserSetVisibleRequest): void;
+  /** Hide the native view but keep this tab as the reload target until setVisible. */
+  showErrorPage?(tabId: string): void;
   /** Subscribe to navigation-state pushes for every view in this window. */
   onState(
     listener: PatcherDesktopBrowserStateHandler,

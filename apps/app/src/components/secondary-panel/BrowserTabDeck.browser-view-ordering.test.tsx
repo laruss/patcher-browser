@@ -330,6 +330,35 @@ describe("BrowserTabDeck native browser first-show ordering", () => {
     expect(focusSpy).toHaveBeenCalled();
   });
 
+  it("keeps the error page as the reload target only while its tab is active", () => {
+    const { api, emitState } = createRecordingBrowserApi();
+    const showErrorPage = vi.fn();
+    const setVisible = vi.fn();
+    installDesktopBrowser({ ...api, showErrorPage, setVisible });
+    const url = "https://fdfd.xh/";
+    const view = renderBrowserDeck({ canShowNativeBrowserView: true, url });
+    act(() => {
+      emitState({
+        tabId: "tab-url",
+        url,
+        title: null,
+        isLoading: false,
+        canGoBack: false,
+        canGoForward: false,
+        errorText: "ERR_NAME_NOT_RESOLVED",
+      });
+    });
+
+    expect(screen.getByText("Page unavailable")).toBeTruthy();
+    expect(showErrorPage).toHaveBeenCalledWith("tab-url");
+    setVisible.mockClear();
+    view.unmount();
+    expect(setVisible).toHaveBeenCalledWith({
+      tabId: "tab-url",
+      visible: false,
+    });
+  });
+
   it("shows a neutral page state and hides the native view after a main-frame load error", async () => {
     const { api, emitState, visibility } = createRecordingBrowserApi();
     installDesktopBrowser(api);

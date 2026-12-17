@@ -36,6 +36,7 @@ import {
   PATCHER_DESKTOP_BROWSER_SET_DEV_TOOLS_VISIBLE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_MUTED_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_STOP_CHANNEL,
   PATCHER_DESKTOP_BROWSER_CONTROL_CHANNEL,
   PATCHER_DESKTOP_BROWSER_RECORD_CHANNEL,
@@ -621,6 +622,11 @@ describe("registerDesktopBrowserIpc", () => {
       payload: { tabId: "browser:a" },
       sender: renderer.sender,
     });
+    sendBrowserIpc({
+      channel: PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL,
+      payload: { tabId: "browser:a" },
+      sender: renderer.sender,
+    });
 
     expect(manager.attachCalls).toHaveLength(1);
     expect(manager.attachCalls[0]?.hostWindow).toBe(renderer.hostWindow);
@@ -630,6 +636,13 @@ describe("registerDesktopBrowserIpc", () => {
     expect(manager.navigateCalls[0]?.request).toEqual(navigateRequest);
     expect(manager.reloadCalls).toEqual([
       { hostWindow: renderer.hostWindow, tabId: "browser:a" },
+    ]);
+    expect(manager.setVisibleCalls).toEqual([
+      {
+        hostWindow: renderer.hostWindow,
+        request: { tabId: "browser:a", visible: false },
+        errorPage: true,
+      },
     ]);
   });
 

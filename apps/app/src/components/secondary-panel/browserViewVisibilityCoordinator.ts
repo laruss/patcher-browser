@@ -15,12 +15,10 @@ import type { PatcherDesktopBrowserApi } from "@patcher/desktop-contract";
  */
 export interface BrowserViewVisibilityCoordinator {
   /**
-   * Make `tabId` the single visible view: hide whichever other tab is currently
-   * visible, then sync bounds and show this one (bounds before show so it never
-   * appears at stale/zero bounds). `BrowserTabContent` calls this only after the
-   * hidden attach has been issued, making this the first-show path too.
+   * Show this tab after hiding the previous one. Sync bounds before showing
+   * the native view, or keep it hidden for the app's error screen.
    */
-  show(tabId: string, syncBounds: () => void): void;
+  show(tabId: string, syncBounds: () => void, hasPageLoadError?: boolean): void;
   /** Hide `tabId`'s view (no-op overlay-wise if it was already hidden). */
   hide(tabId: string): void;
   /**
@@ -63,14 +61,22 @@ const browserViewRecords = new Map<string, BrowserViewRecord>();
 export function createBrowserViewVisibilityCoordinator(
   desktopBrowser: PatcherDesktopBrowserApi,
 ): BrowserViewVisibilityCoordinator {
-  // The browser tab whose native view is currently shown, or null when none is.
+  // The tab on screen, including a tab showing its error page.
   let visibleTabId: string | null = null;
   return {
-    show(tabId, syncBounds) {
+    show(tabId, syncBounds, hasPageLoadError = false) {
       if (visibleTabId !== null && visibleTabId !== tabId) {
         desktopBrowser.setVisible({ tabId: visibleTabId, visible: false });
       }
       visibleTabId = tabId;
+      if (hasPageLoadError) {
+        if (desktopBrowser.showErrorPage) {
+          desktopBrowser.showErrorPage(tabId);
+        } else {
+          desktopBrowser.setVisible({ tabId, visible: false });
+        }
+        return;
+      }
       syncBounds();
       desktopBrowser.setVisible({ tabId, visible: true });
     },
