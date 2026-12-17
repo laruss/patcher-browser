@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type KeyboardEvent,
 } from "react";
 import type { PatcherDesktopBrowserState } from "@patcher/desktop-contract";
@@ -19,6 +20,7 @@ import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@/components/ui/chro
 import { runPluginOmniboxAction } from "@/hooks/queries/plugin-contribution-queries";
 import { useDefaultBrowserStatus } from "@/hooks/useDefaultBrowserStatus";
 import {
+  MACOS_WINDOW_DRAG_CLASS,
   getPatcherDesktopInfo,
   getDesktopBrowserApi,
 } from "@/lib/patcher-desktop";
@@ -46,9 +48,13 @@ import { BrowserTabHandover } from "./BrowserTabHandover";
 import { BrowserOmniboxSuggestions } from "./BrowserOmniboxSuggestions";
 import { BrowserPluginToolbar } from "./BrowserPluginToolbar";
 import { BrowserPluginToolbarPanel } from "./BrowserPluginToolbarPanel";
+import { useTabStripChrome } from "./BrowserSurfaceTabStrip";
+import { useBrowserBookmarks } from "./BrowserBookmarks";
 import { BrowserSiteInfo } from "./BrowserSiteInfo";
 
 export interface BrowserSurfaceChromeProps {
+  favicons?: Readonly<Record<string, string>>;
+  tabSearch?: ReactNode;
   /**
    * Whether this tab's page is being served under a certificate a human accepted
    * after Chromium refused it, as the shell reports it (`onPageSecurity`).
@@ -143,6 +149,8 @@ function ChromeButton({ disabled, icon, label, onClick }: ChromeButtonProps) {
  */
 export function BrowserSurfaceChrome({
   certificateTrustedByUser = false,
+  favicons = {},
+  tabSearch,
   onActivateTab,
   onOpenAppRoute,
   onPageOverlayChange,
@@ -151,6 +159,8 @@ export function BrowserSurfaceChrome({
   url,
 }: BrowserSurfaceChromeProps) {
   const desktopBrowser = useMemo(() => getDesktopBrowserApi(), []);
+  const bookmarks = useBrowserBookmarks(tabId, url, favicons);
+  const { chromeReserveClassName, usesDesktopChrome } = useTabStripChrome();
   const inputRef = useRef<HTMLInputElement>(null);
   const locationShortcut = useAppCommandShortcut("browser.focusLocation");
   const [pushedState, setPushedState] =
@@ -449,7 +459,7 @@ export function BrowserSurfaceChrome({
 
   return (
     <div
-      className="relative z-20 flex shrink-0 flex-col border-b border-border bg-sidebar"
+      className="relative z-20 flex shrink-0 flex-col border-b border-border bg-browser-tab-active"
       // Escape closes the downloads list from anywhere in the chrome. There is
       // deliberately no close-on-outside-click: a click on the page lands in a
       // native view and never reaches the DOM, so the behaviour would work
@@ -463,7 +473,18 @@ export function BrowserSurfaceChrome({
       {/* `items-start` rather than centred, and no fixed height: the address
           column below grows when the suggestion list opens, and everything
           beside it stays aligned to the pill's own row. */}
-      <div className="flex items-start gap-1 px-2 py-1.5">
+      <div
+        className={cn(
+          "flex items-start gap-1 px-2 py-1.5",
+          tabSearch && [
+            "py-2",
+            chromeReserveClassName,
+            usesDesktopChrome && MACOS_WINDOW_DRAG_CLASS,
+            "[&>*]:[-webkit-app-region:no-drag]",
+          ],
+        )}
+      >
+        {tabSearch}
         <ChromeButton
           icon="ChevronLeft"
           label="Go back"
@@ -568,8 +589,9 @@ export function BrowserSurfaceChrome({
                 aria-autocomplete="list"
                 autoComplete="off"
                 spellCheck={false}
-                className="min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
+              {bookmarks.star}
             </div>
           </form>
           {/* Inside the address column, so the list is exactly the width of the
@@ -624,7 +646,10 @@ export function BrowserSurfaceChrome({
             }}
           />
         )}
+        {bookmarks.menu}
       </div>
+      {bookmarks.bar}
+      {bookmarks.dialog}
       {/* The indicator that says who is driving is not here: it belongs to the
           window rather than to a page's chrome, so it rides the tab strip's row
           in `BrowserSurfaceView` and is on screen while a person reads a thread

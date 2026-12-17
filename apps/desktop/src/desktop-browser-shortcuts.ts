@@ -33,6 +33,10 @@ export function resolveDesktopBrowserAppCommand({
 const HOST_FOCUSING_APP_COMMANDS: ReadonlySet<AppCommandId> = new Set([
   "browser.focusLocation",
   "browser.find",
+  "browser.searchTabs",
+  "browser.bookmarkPage",
+  "browser.bookmarkAllTabs",
+  "browser.manageBookmarks",
   "browser.recentTab.next",
   "browser.recentTab.previous",
 ]);

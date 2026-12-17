@@ -243,6 +243,9 @@ export const PATCHER_DESKTOP_BROWSER_RECORD_CHANNEL =
 
 // --- Links the OS hands us, because Patcher is the user's browser ---
 //
+export const PATCHER_DESKTOP_BROWSER_PICK_CHROMIUM_TABS_CHANNEL =
+  "patcher-desktop:browser:pick-chromium-tabs";
+
 // A pull rather than a push, which is the whole shape: `open-url` fires before
 // `whenReady` when the click is what launched Patcher, so there is no renderer to
 // push to. Main queues, the surface drains the queue when it mounts, and the

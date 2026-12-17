@@ -2584,17 +2584,16 @@ export interface PatcherDesktopBrowserApi
     listener: PatcherDesktopBrowserPlacedOpenTabHandler,
   ): PatcherDesktopBrowserUnsubscribe;
   /**
-   * Take the links macOS handed the shell because Patcher is the user's default
-   * browser, emptying the queue as they are taken.
-   *
-   * Optional for the same version skew as
-   * {@link PatcherDesktopBrowserApi.onScopedOpenTab}: an older shell has no queue and
-   * feature-detection is the negotiation. Call it once when a surface mounts —
-   * that is the cold-start path, where the click that launched Patcher arrived before
-   * this renderer existed — and again on
-   * {@link PatcherDesktopBrowserApi.onExternalUrlsPending}.
+   * Drain links macOS sent to Patcher as the default browser. Older shells lack
+   * this queue. If available, drain it on mount to catch the link that launched
+   * Patcher and again on {@link PatcherDesktopBrowserApi.onExternalUrlsPending}.
    */
   takeExternalUrls?(): Promise<string[]>;
+
+  /** Native picker. Only the selected profile's page titles and links cross IPC. */
+  pickChromiumTabs?(): Promise<
+    import("@patcher/domain/chromium-import").ChromiumImport | null
+  >;
   /**
    * Subscribe to "there are links waiting" nudges, for the case where Patcher was
    * already running when the user clicked one. Carries no payload on purpose:

@@ -90,7 +90,8 @@ Codex, Cursor, Pi, OpenCode, Grok Build, Hermes, or any ACP-compatible agent.
 - Real `window.open` popups, so OAuth and payment flows complete
 - History, downloads, find-in-page, zoom, PDF viewing and reading
 - Chromium's own DevTools, with **Inspect** in the page context menu
-- Tab context menu: duplicate, pin, mute, close, reopen, drag to reorder
+- Tab search, color-coded groups, multi-select, pin, mute, reopen and drag to reorder
+- [Bookmarks bar and Chromium import](docs/bookmarks-and-tabs.md) for saved pages and open tabs
 - Prompts for HTTP basic auth, certificate errors and client certificates
 
 **Plugins**

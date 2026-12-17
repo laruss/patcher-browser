@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
+import { chromiumProfiles, readChromiumProfile } from "./chromium-profiles.js";
+import { app, BrowserWindow, ipcMain, Menu, type IpcMainEvent } from "electron";
 import {
   patcherDesktopBrowserAttachRequestSchema,
   patcherDesktopBrowserContextMenuItemsSchema,
@@ -43,6 +44,7 @@ import {
   type PatcherDesktopPageScriptRpcAnswer,
 } from "@patcher/desktop-contract";
 import {
+  PATCHER_DESKTOP_BROWSER_PICK_CHROMIUM_TABS_CHANNEL,
   PATCHER_DESKTOP_BROWSER_ATTACH_CHANNEL,
   PATCHER_DESKTOP_BROWSER_DETACH_CHANNEL,
   PATCHER_DESKTOP_BROWSER_GO_BACK_CHANNEL,
@@ -120,6 +122,45 @@ function registerTabCommand(args: RegisterDesktopBrowserTabCommandArgs): void {
 export function registerDesktopBrowserIpc(
   manager: DesktopBrowserViewManager,
 ): void {
+  ipcMain.handle(
+    PATCHER_DESKTOP_BROWSER_PICK_CHROMIUM_TABS_CHANNEL,
+    async (event) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      if (
+        !window ||
+        window.webContents !== event.sender ||
+        event.senderFrame !== event.sender.mainFrame
+      )
+        return null;
+      const sources = await chromiumProfiles(app.getPath("appData"));
+      if (!sources.length) throw new Error("No profiles found.");
+      if (window.isDestroyed()) return null;
+      // The renderer can neither supply a path nor silently select a profile.
+      const selected = await new Promise<(typeof sources)[number] | null>(
+        (resolve) => {
+          const menu = Menu.buildFromTemplate(
+            sources.map((item) => ({
+              label:
+                item.source +
+                (item.kind === "session" ? " — Open tabs" : " — Bookmarks"),
+              click: () => resolve(item),
+            })),
+          );
+          menu.popup({
+            window,
+            callback: () => setImmediate(() => resolve(null)),
+          });
+        },
+      );
+      if (!selected) return null;
+      try {
+        return await readChromiumProfile(selected);
+      } catch {
+        throw new Error("Could not read this profile.");
+      }
+    },
+  );
+
   // Every browser command is renderer -> main fire-and-forget; navigation state
   // flows back over `PATCHER_DESKTOP_BROWSER_STATE_CHANNEL`. Each handler resolves
   // its own host window from the sender, so multi-window is safe, and zod-parses

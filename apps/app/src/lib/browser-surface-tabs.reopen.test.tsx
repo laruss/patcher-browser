@@ -60,6 +60,23 @@ describe("reopening closed tabs through the controller", () => {
     expect(result.current.state.activeTabId).toBe(middle?.id);
   });
 
+  it("restores a bulk close in the original order", () => {
+    const { result } = renderTabs();
+    act(() => {
+      result.current.openTab("https://a.test/");
+      result.current.openTab("https://b.test/");
+      result.current.openTab("https://c.test/");
+    });
+    const tabs = result.current.state.tabs;
+    act(() => result.current.closeTab([tabs[0].id, tabs[1].id]));
+    expect(result.current.state.tabs).toEqual([tabs[2]]);
+    act(() => {
+      result.current.reopenClosedTab();
+      result.current.reopenClosedTab();
+    });
+    expect(result.current.state.tabs).toEqual(tabs);
+  });
+
   it("walks back through several closes, newest first", () => {
     const { result } = renderTabs();
     act(() => {

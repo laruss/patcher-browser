@@ -6,7 +6,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useAtom, useStore } from "jotai";
+import { BrowserTabSearch } from "@/components/browser-surface/BrowserTabSearch";
+import {
+  bookmarksAtom,
+  tabStripVisibleAtom,
+  createBookmarkProvider,
+} from "@/lib/browser-bookmarks";
+import { useAtom, useAtomValue, useStore } from "jotai";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BrowserTabDeck } from "@/components/secondary-panel/BrowserTabDeck";
 import type {
@@ -130,6 +136,7 @@ export function BrowserSurfaceView({
     activeWebTab,
     adoptTab,
     closeTab,
+    closedTabs,
     duplicateTab,
     ensureWebTab,
     moveTab,
@@ -146,6 +153,9 @@ export function BrowserSurfaceView({
   const searchEngine = useBrowserSearchEngine();
   const navigate = useNavigate();
   const showsAppScreen = appScreen !== null;
+  const showTabs =
+    useAtomValue(tabStripVisibleAtom) || showsAppScreen || !activeWebTab;
+  const bookmarks = useAtomValue(bookmarksAtom);
   const webTabCount = webTabs.length;
 
   useEffect(() => {
@@ -296,12 +306,15 @@ export function BrowserSurfaceView({
     [setFavicons],
   );
 
-  const closeSurfaceTab = useCallback(
-    (tabId: string) => {
+  const closeSurfaceTabs = useCallback(
+    (tabIds: string[]) => {
       // Whoever inherits the strip decides where the window goes; the reducer is
       // pure, so asking it here costs nothing and keeps the successor rule in
       // one place.
-      const remaining = closeBrowserSurfaceTab(state, tabId);
+      const remaining = tabIds.reduce(
+        closeBrowserSurfaceTab,
+        store.get(browserSurfaceTabsAtom),
+      );
       // An empty strip is a window with nothing to show, so it goes — which is
       // what closing the last tab does in every other browser. Decided here
       // rather than from an effect watching the count, because the effect that
@@ -309,23 +322,25 @@ export function BrowserSurfaceView({
       if (remaining.tabs.length === 0 && closeDesktopWindow()) {
         return;
       }
-      closeTab(tabId);
-      dropFavicon(tabId);
-      // A tab id is never reused, so its mute and any plugin mark on it would
-      // otherwise sit in window state for nothing.
-      setMutedTabIds((current) =>
-        withBrowserTabMuted(current, { muted: false, tabId }),
-      );
-      // And its owner, so that reopening it (Cmd+Shift+T brings the id back)
-      // does not hand an agent a tab the person deliberately closed.
-      setTabOwners((current) =>
-        withBrowserTabOwner(current, {
-          claim: null,
-          openTabIds: openWebTabIds(),
-          tabId,
-        }),
-      );
-      forgetPluginBrowserTabStatuses(tabId);
+      closeTab(tabIds);
+      for (const tabId of tabIds) {
+        dropFavicon(tabId);
+        // A tab id is never reused, so its mute and any plugin mark on it would
+        // otherwise sit in window state for nothing.
+        setMutedTabIds((current) =>
+          withBrowserTabMuted(current, { muted: false, tabId }),
+        );
+        // And its owner, so that reopening it (Cmd+Shift+T brings the id back)
+        // does not hand an agent a tab the person deliberately closed.
+        setTabOwners((current) =>
+          withBrowserTabOwner(current, {
+            claim: null,
+            openTabIds: openWebTabIds(),
+            tabId,
+          }),
+        );
+        forgetPluginBrowserTabStatuses(tabId);
+      }
       goToTabRoute(getActiveBrowserSurfaceTab(remaining));
     },
     [
@@ -335,8 +350,13 @@ export function BrowserSurfaceView({
       openWebTabIds,
       setMutedTabIds,
       setTabOwners,
-      state,
+      store,
     ],
+  );
+
+  const closeSurfaceTab = useCallback(
+    (id: string) => closeSurfaceTabs([id]),
+    [closeSurfaceTabs],
   );
 
   // Duplicating focuses the copy, so the window has to follow it — same rule as
@@ -770,6 +790,7 @@ export function BrowserSurfaceView({
         activeTabId: state.activeTabId,
         tabs: webTabs,
       }),
+      createBookmarkProvider(bookmarks),
       createOmniboxHistoryProvider({ search: searchBrowserHistory }),
       createOmniboxAppRouteProvider({ routes: appRoutes }),
       ...createOmniboxPluginProviders({
@@ -779,6 +800,7 @@ export function BrowserSurfaceView({
     ],
     [
       appRoutes,
+      bookmarks,
       contributedOmniboxProviders,
       pluginSuggestionSource,
       searchBrowserHistory,
@@ -812,7 +834,7 @@ export function BrowserSurfaceView({
   const isOverlayRequestedOutside = useIsBrowserFreezingOverlayOpen();
   const needsPageOverlay =
     isSwitcherOpen ||
-    isTabMenuOpen ||
+    (showTabs && isTabMenuOpen) ||
     isChromePanelOpen ||
     isOverlayRequestedOutside;
   useEffect(() => {
@@ -1011,8 +1033,16 @@ export function BrowserSurfaceView({
     return true;
   });
 
+  function reopen(id?: string) {
+    const closed = id
+      ? closedTabs.find((row) => row.tab.id === id)
+      : closedTabs[0];
+    if (!closed) return;
+    reopenClosedTab(closed.tab.id);
+    goToTabRoute(closed.tab);
+  }
   useAppCommandHandler("browser.reopenClosedTab", () => {
-    reopenClosedTab();
+    reopen();
     return true;
   });
   useAppCommandHandler("browser.selectLastTab", () => {
@@ -1056,6 +1086,18 @@ export function BrowserSurfaceView({
     return true;
   });
 
+  const tabSearch = (
+    <BrowserTabSearch
+      tabs={state.tabs}
+      activeTabId={state.activeTabId}
+      closed={closedTabs}
+      onOpen={handleOpen}
+      onActivate={activateSurfaceTab}
+      onClose={closeSurfaceTab}
+      onReopen={reopen}
+      favicons={favicons}
+    />
+  );
   return (
     // `data-app-browser` puts the whole surface in the browser command context,
     // so Cmd+L and Cmd+R work from the tab strip and chrome, not just from
@@ -1064,26 +1106,31 @@ export function BrowserSurfaceView({
     // decline when there is none, so the chord falls through instead of acting
     // on the wrong thing.
     <div data-app-browser className="relative flex h-full min-h-0 flex-col">
-      <BrowserSurfaceTabStrip
-        activeTabId={state.activeTabId}
-        favicons={favicons}
-        loadingTabIds={loadingTabIds}
-        mutedTabIds={mutedTabIds}
-        onActivate={activateSurfaceTab}
-        onClose={closeSurfaceTab}
-        onDuplicate={duplicateSurfaceTab}
-        onMenuOpenChange={setIsTabMenuOpen}
-        onMove={moveTab}
-        onOpen={handleOpen}
-        onRunTabAction={runTabAction}
-        onSetMuted={setSurfaceTabMuted}
-        onSetPinned={setTabPinned}
-        onTakeBack={takeBackTab}
-        pluginStatuses={pluginTabStatuses}
-        tabActions={contributedTabActions}
-        tabOwners={tabOwners}
-        tabs={state.tabs}
-      />
+      {showTabs && (
+        <BrowserSurfaceTabStrip
+          tabSearch={tabSearch}
+          onCloseMany={closeSurfaceTabs}
+          onNewToRight={(rightOf) => goToTabRoute(openTab("", { rightOf }))}
+          activeTabId={state.activeTabId}
+          favicons={favicons}
+          loadingTabIds={loadingTabIds}
+          mutedTabIds={mutedTabIds}
+          onActivate={activateSurfaceTab}
+          onClose={closeSurfaceTab}
+          onDuplicate={duplicateSurfaceTab}
+          onMenuOpenChange={setIsTabMenuOpen}
+          onMove={moveTab}
+          onOpen={handleOpen}
+          onRunTabAction={runTabAction}
+          onSetMuted={setSurfaceTabMuted}
+          onSetPinned={setTabPinned}
+          onTakeBack={takeBackTab}
+          pluginStatuses={pluginTabStatuses}
+          tabActions={contributedTabActions}
+          tabOwners={tabOwners}
+          tabs={state.tabs}
+        />
+      )}
       {/* Directly under the tab strip, and outside the chrome below it, because
           this one is about the window and not about a page: the strip is the one
           row on screen for *every* desktop route, so an agent driving a tab is
@@ -1101,6 +1148,8 @@ export function BrowserSurfaceView({
       {showsAppScreen || activeWebTab === null ? null : (
         <BrowserSurfaceChrome
           key={activeWebTab.id}
+          favicons={favicons}
+          tabSearch={showTabs ? null : tabSearch}
           certificateTrustedByUser={certificateTrustedTabIds.has(
             activeWebTab.id,
           )}

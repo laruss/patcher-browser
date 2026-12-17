@@ -238,6 +238,15 @@ describe("desktop preload browser API", () => {
     ).toBeNull();
   }, 15_000);
 
+  it("requests the native picker without a path and rejects unrelated IPC data", async () => {
+    const api = await loadPreload();
+    await expect(api.browser.pickChromiumTabs?.()).rejects.toThrow();
+    expect(electronMock.invokeCalls.at(-1)).toBe(
+      "patcher-desktop:browser:pick-chromium-tabs",
+    );
+    expect(electronMock.invokePayloads.at(-1)).toBeUndefined();
+  });
+
   it("exposes only the typed browser commands and forwards them over fixed channels", async () => {
     const api = await loadPreload();
     const attachRequest = {
@@ -297,6 +306,7 @@ describe("desktop preload browser API", () => {
       "onSnapshot",
       "onState",
       "onZoom",
+      "pickChromiumTabs",
       "print",
       "readPage",
       "readPageIn",
