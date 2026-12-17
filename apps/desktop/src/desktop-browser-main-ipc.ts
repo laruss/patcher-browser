@@ -78,6 +78,7 @@ import {
   PATCHER_DESKTOP_BROWSER_RELOAD_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_BOUNDS_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_PRINT_CHANNEL,
   PATCHER_DESKTOP_BROWSER_END_AUTOMATION_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_MUTED_CHANNEL,
@@ -283,6 +284,15 @@ export function registerDesktopBrowserIpc(
   registerTabCommand({
     channel: PATCHER_DESKTOP_BROWSER_RELOAD_CHANNEL,
     run: (args) => manager.reload(args),
+  });
+  registerTabCommand({
+    channel: PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL,
+    run: ({ hostWindow, tabId }) =>
+      manager.setVisible({
+        hostWindow,
+        request: { tabId, visible: false },
+        errorPage: true,
+      }),
   });
   registerTabCommand({
     channel: PATCHER_DESKTOP_BROWSER_STOP_CHANNEL,

@@ -42,6 +42,7 @@ import {
   PATCHER_DESKTOP_BROWSER_END_AUTOMATION_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_MUTED_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SNAPSHOT_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SNAPSHOT_TREE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_STATE_CHANNEL,
@@ -329,6 +330,7 @@ describe("desktop preload browser API", () => {
       "setScopedPageContributions",
       "setVisible",
       "setZoom",
+      "showErrorPage",
       "snapshot",
       "snapshotIn",
       "stop",
@@ -347,6 +349,7 @@ describe("desktop preload browser API", () => {
     api.browser.stop("browser:a");
     api.browser.setBounds(boundsRequest);
     api.browser.setVisible(visibleRequest);
+    api.browser.showErrorPage?.("browser:a");
     api.browser.setMuted?.({ tabId: "browser:a", muted: true });
     api.browser.endAutomation?.({ tabId: "browser:a" });
     api.setTheme("dark");
@@ -392,6 +395,10 @@ describe("desktop preload browser API", () => {
       {
         channel: PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL,
         payload: visibleRequest,
+      },
+      {
+        channel: PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL,
+        payload: { tabId: "browser:a" },
       },
       {
         channel: PATCHER_DESKTOP_BROWSER_SET_MUTED_CHANNEL,

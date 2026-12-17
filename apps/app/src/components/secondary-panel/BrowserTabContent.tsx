@@ -669,11 +669,16 @@ export function BrowserTabContent({
         return;
       }
       setState(nextState);
-      setCurrentUrl(nextState.url);
       onLoadingChangeRef.current?.({
         tabId,
         isLoading: nextState.isLoading,
       });
+      // Before the first commit Chromium reports an empty URL. Keep the link
+      // the tab opened with in both the address bar and the persisted tab.
+      if (nextState.isLoading && nextState.url === "") {
+        return;
+      }
+      setCurrentUrl(nextState.url);
       onUpdateRef.current({
         tabId,
         url: nextState.url,
@@ -832,16 +837,12 @@ export function BrowserTabContent({
     };
   }, [desktopBrowser, syncBoundsIfChanged]);
 
-  // The native view is shown whenever this tab has a page, has attached hidden,
-  // and the surrounding panel/drawer is ready for the native overlay. It is NOT
-  // hidden during a drag-resize — the overlay tracks the live bounds (see the
-  // ResizeObserver and layout-sync effects) so it follows the panel smoothly
-  // instead of blanking and flashing. It stays attached when hidden, so
-  // deactivation never reloads it.
-  const isViewVisible =
+  // The tab stays active on a load error so Reload still targets its page.
+  // The coordinator hides the native view behind the error screen. During a
+  // drag-resize the live view keeps tracking the panel bounds as usual.
+  const isTabVisible =
     canShowNativeBrowserView &&
     hasPage &&
-    !hasPageLoadError &&
     isBrowserViewAttached &&
     !isBrowserDimmingModalOpen;
   // A layout effect (pre-paint) declares visibility so showing/hiding lands in
@@ -853,14 +854,20 @@ export function BrowserTabContent({
     if (visibilityCoordinator === null) {
       return;
     }
-    if (isViewVisible) {
-      visibilityCoordinator.show(tabId, syncBounds);
+    if (isTabVisible) {
+      visibilityCoordinator.show(tabId, syncBounds, hasPageLoadError);
       return () => {
         visibilityCoordinator.hide(tabId);
       };
     }
     visibilityCoordinator.hide(tabId);
-  }, [visibilityCoordinator, tabId, isViewVisible, syncBounds]);
+  }, [
+    visibilityCoordinator,
+    tabId,
+    isTabVisible,
+    syncBounds,
+    hasPageLoadError,
+  ]);
 
   useEffect(() => {
     if (addressFocusRequest === null) {
