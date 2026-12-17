@@ -234,6 +234,44 @@ describe("DesktopBrowserViewManager", () => {
     expect(forceReload).toHaveBeenCalledOnce();
   });
 
+  it("reloads the active error page without exposing the failed native view", () => {
+    const manager = createDesktopBrowserViewManager();
+    const hostWindow = new FakeHostWindow({
+      contentBounds: { width: 700, height: 450 },
+      webContentsId: 50,
+    });
+    const tabId = "browser:a";
+    const url = "https://fdfd.xh/";
+    attachBrowserTab({ manager, hostWindow, tabId, url });
+    const view = requireFakeView(0);
+    const reload = vi.spyOn(view.webContents, "reload");
+    const forceReload = vi.fn();
+    Object.assign(view.webContents, { reloadIgnoringCache: forceReload });
+    view.webContents.emitDidFailLoad({
+      errorCode: -105,
+      errorDescription: "ERR_NAME_NOT_RESOLVED",
+      validatedURL: url,
+      isMainFrame: true,
+    });
+    const request = { tabId, visible: false };
+    manager.setVisible({ hostWindow, request, errorPage: true });
+    expect(view.visible).toBe(false);
+    expect(manager.reloadVisiblePage({ hostWindow, ignoreCache: false })).toBe(
+      true,
+    );
+    expect(reload).toHaveBeenCalledOnce();
+    expect(manager.reloadVisiblePage({ hostWindow, ignoreCache: true })).toBe(
+      true,
+    );
+    expect(forceReload).toHaveBeenCalledOnce();
+
+    manager.setVisible({ hostWindow, request });
+    expect(manager.reloadVisiblePage({ hostWindow, ignoreCache: false })).toBe(
+      false,
+    );
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it("forwards resolved browser shortcuts and suppresses the untrusted page", () => {
     const dispatchAppCommand = vi.fn();
     const focusHostWebContents = vi.fn();

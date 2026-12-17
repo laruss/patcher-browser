@@ -21,6 +21,8 @@ export const PATCHER_DESKTOP_BROWSER_SET_BOUNDS_CHANNEL =
   "patcher-desktop:browser:set-bounds";
 export const PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL =
   "patcher-desktop:browser:set-visible";
+export const PATCHER_DESKTOP_BROWSER_SHOW_ERROR_PAGE_CHANNEL =
+  "patcher-desktop:browser:show-error-page";
 export const PATCHER_DESKTOP_BROWSER_STATE_CHANNEL =
   "patcher-desktop:browser:state";
 export const PATCHER_DESKTOP_BROWSER_OPEN_TAB_CHANNEL =
