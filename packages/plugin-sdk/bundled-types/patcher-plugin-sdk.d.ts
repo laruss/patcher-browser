@@ -108,6 +108,11 @@ declare const appKeybindingOverridesSchema: z$1.ZodArray<z$1.ZodObject<{
         "browser.newTab": "browser.newTab";
         "browser.closeTab": "browser.closeTab";
         "browser.reopenClosedTab": "browser.reopenClosedTab";
+        "browser.searchTabs": "browser.searchTabs";
+        "browser.bookmarkPage": "browser.bookmarkPage";
+        "browser.bookmarkAllTabs": "browser.bookmarkAllTabs";
+        "browser.toggleBookmarksBar": "browser.toggleBookmarksBar";
+        "browser.manageBookmarks": "browser.manageBookmarks";
         "browser.selectLastTab": "browser.selectLastTab";
         "browser.recentTab.next": "browser.recentTab.next";
         "browser.recentTab.previous": "browser.recentTab.previous";
@@ -7248,6 +7253,11 @@ declare const systemConfigResponseSchema: z$1.ZodObject<{
             "browser.newTab": "browser.newTab";
             "browser.closeTab": "browser.closeTab";
             "browser.reopenClosedTab": "browser.reopenClosedTab";
+            "browser.searchTabs": "browser.searchTabs";
+            "browser.bookmarkPage": "browser.bookmarkPage";
+            "browser.bookmarkAllTabs": "browser.bookmarkAllTabs";
+            "browser.toggleBookmarksBar": "browser.toggleBookmarksBar";
+            "browser.manageBookmarks": "browser.manageBookmarks";
             "browser.selectTab.1": "browser.selectTab.1";
             "browser.selectTab.2": "browser.selectTab.2";
             "browser.selectTab.3": "browser.selectTab.3";
@@ -7364,6 +7374,11 @@ declare const systemConfigResponseSchema: z$1.ZodObject<{
             "browser.newTab": "browser.newTab";
             "browser.closeTab": "browser.closeTab";
             "browser.reopenClosedTab": "browser.reopenClosedTab";
+            "browser.searchTabs": "browser.searchTabs";
+            "browser.bookmarkPage": "browser.bookmarkPage";
+            "browser.bookmarkAllTabs": "browser.bookmarkAllTabs";
+            "browser.toggleBookmarksBar": "browser.toggleBookmarksBar";
+            "browser.manageBookmarks": "browser.manageBookmarks";
             "browser.selectTab.1": "browser.selectTab.1";
             "browser.selectTab.2": "browser.selectTab.2";
             "browser.selectTab.3": "browser.selectTab.3";
@@ -7480,6 +7495,11 @@ declare const systemConfigResponseSchema: z$1.ZodObject<{
             "browser.newTab": "browser.newTab";
             "browser.closeTab": "browser.closeTab";
             "browser.reopenClosedTab": "browser.reopenClosedTab";
+            "browser.searchTabs": "browser.searchTabs";
+            "browser.bookmarkPage": "browser.bookmarkPage";
+            "browser.bookmarkAllTabs": "browser.bookmarkAllTabs";
+            "browser.toggleBookmarksBar": "browser.toggleBookmarksBar";
+            "browser.manageBookmarks": "browser.manageBookmarks";
             "browser.selectTab.1": "browser.selectTab.1";
             "browser.selectTab.2": "browser.selectTab.2";
             "browser.selectTab.3": "browser.selectTab.3";

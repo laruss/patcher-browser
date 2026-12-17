@@ -1,3 +1,4 @@
+import { chromiumImportSchema } from "@patcher/domain/chromium-import";
 import { preloadPasswordManager } from "./preload-password-manager.js";
 import { preloadCredentials } from "./preload-credentials.js";
 import {
@@ -145,6 +146,7 @@ import {
   PATCHER_DESKTOP_BROWSER_RELOAD_CHANNEL,
   PATCHER_DESKTOP_BROWSER_PLACED_OPEN_TAB_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SCOPED_OPEN_TAB_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_PICK_CHROMIUM_TABS_CHANNEL,
   PATCHER_DESKTOP_BROWSER_TAKE_EXTERNAL_URLS_CHANNEL,
   PATCHER_DESKTOP_BROWSER_EXTERNAL_URLS_PENDING_CHANNEL,
   PATCHER_DESKTOP_BROWSER_STORAGE_CHANNEL,
@@ -424,6 +426,15 @@ const patcherBrowserApi: PatcherDesktopBrowserApi = {
     return () => {
       browserPlacedOpenTabListeners.delete(listener);
     };
+  },
+  async pickChromiumTabs() {
+    return chromiumImportSchema
+      .nullable()
+      .parse(
+        await ipcRenderer.invoke(
+          PATCHER_DESKTOP_BROWSER_PICK_CHROMIUM_TABS_CHANNEL,
+        ),
+      );
   },
   async takeExternalUrls(): Promise<string[]> {
     // Parse here and swallow rejections, the way `readPage` does: the SPA gets a

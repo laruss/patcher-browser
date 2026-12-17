@@ -1,8 +1,11 @@
 import {
+  Fragment,
+  useRef,
   useCallback,
   useEffect,
   useMemo,
   useState,
+  type ReactNode,
   type MouseEventHandler,
 } from "react";
 import {
@@ -29,6 +32,7 @@ import {
   ContextMenuTrigger,
 } from "@patcher/shared-ui/context-menu";
 import { cn } from "@patcher/shared-ui/lib/utils";
+import { TabGroupChip, tabGroupColor, useTabGroups } from "./BrowserTabGroups";
 import { useDragClickSuppression } from "@/components/ui/use-drag-click-suppression";
 import type { PluginBrowserTabStatus } from "@patcher/plugin-sdk";
 import { pluginIconName } from "@/components/plugin/PluginIcon";
@@ -44,6 +48,7 @@ import {
 import {
   CHROME_ROW_HEIGHT_CLASS,
   getPatcherDesktopInfo,
+  getDesktopBrowserApi,
   MACOS_TRAFFIC_LIGHT_LEADING_RESERVE_CLASS,
   MACOS_WINDOW_DRAG_CLASS,
   MACOS_WINDOW_NO_DRAG_CLASS,
@@ -56,6 +61,7 @@ import {
   isAppSurfaceTab,
   isPinnedSurfaceTab,
   type BrowserSurfaceTab,
+  type MoveSurfaceTabArgs,
 } from "@/lib/browser-surface-tabs";
 import { getBrowserUrlHost } from "@/lib/browser-url";
 import { useIsLeadingPanelShowing } from "@/components/layout/PluginLeadingPanel";
@@ -68,6 +74,9 @@ export interface BrowserSurfaceTabAction {
 }
 
 export interface BrowserSurfaceTabStripProps {
+  tabSearch?: ReactNode;
+  onCloseMany?: (ids: string[]) => void;
+  onNewToRight?: (id: string) => void;
   activeTabId: string | null;
   /**
    * Page icons by tab id, as `data:` URIs the desktop shell built (see
@@ -96,7 +105,7 @@ export interface BrowserSurfaceTabStripProps {
   onClose: (tabId: string) => void;
   onDuplicate: (tabId: string) => void;
   /** Drop a dragged tab at a position in the strip. */
-  onMove: (args: { tabId: string; toIndex: number }) => void;
+  onMove: (args: MoveSurfaceTabArgs) => void;
   /**
    * Called as a tab's menu opens and closes.
    *
@@ -341,13 +350,16 @@ function BrowserSurfaceTabMarks({
 }
 
 interface BrowserSurfaceTabStripTabProps {
+  beforeMenu: ReactNode;
+  afterMenu: ReactNode;
+  selected: boolean;
+  onSelectTab: (event: React.MouseEvent) => void;
   faviconDataUrl: string | null;
   isActive: boolean;
   isLoading: boolean;
   isMuted: boolean;
   /** Null outside desktop chrome, where the strip is not a drag handle. */
   noDragClassName: string | null;
-  onActivate: (tabId: string) => void;
   onClose: (tabId: string) => void;
   /** False while there is nothing to reorder — a strip holding one tab. */
   isDraggable: boolean;
@@ -370,13 +382,16 @@ interface BrowserSurfaceTabStripTabProps {
 }
 
 function BrowserSurfaceTabStripTab({
+  beforeMenu,
+  afterMenu,
+  selected,
+  onSelectTab,
   faviconDataUrl,
   isActive,
   isDraggable,
   isLoading,
   isMuted,
   noDragClassName,
-  onActivate,
   onClose,
   onDuplicate,
   onMenuOpenChange,
@@ -415,17 +430,31 @@ function BrowserSurfaceTabStripTab({
             the inner button instead is what put it outside. */}
         <div
           ref={setNodeRef}
-          style={{ transform: CSS.Translate.toString(transform), transition }}
+          onAuxClick={(event) => {
+            if (event.button === 1) {
+              event.preventDefault();
+              onClose(tab.id);
+            }
+          }}
+          title={isApp ? label : label + "\n" + getBrowserUrlHost(tab.url)}
+          style={{
+            transform: CSS.Translate.toString(transform),
+            transition,
+            boxShadow: tab.group
+              ? "inset 0 -3px " + tabGroupColor(tab.group)
+              : undefined,
+          }}
           className={cn(
-            "group relative flex items-stretch rounded-md transition-colors",
+            "group relative flex items-stretch rounded-t-xl transition-colors",
             // The selected tab is a plate lifted off the strip, not the page's
             // own surface: the strip and the page area are a step apart at
             // most, so borrowing the canvas made the selected tab a shade no
             // one could find. `--browser-tab-active` is the lighter end of that
             // pair in either mode (theme.css).
             isActive
-              ? "bg-browser-tab-active text-foreground"
-              : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
+              ? "bg-browser-tab-active text-foreground before:absolute before:bottom-0 before:-left-2 before:size-2 before:bg-[radial-gradient(circle_at_top_left,transparent_7.5px,var(--browser-tab-active)_8px)] after:absolute after:bottom-0 after:-right-2 after:size-2 after:bg-[radial-gradient(circle_at_top_right,transparent_7.5px,var(--browser-tab-active)_8px)]"
+              : "mb-1 rounded-b-xl text-muted-foreground hover:bg-state-hover hover:text-foreground",
+            selected && !isActive && "bg-state-active",
             isPinned ? PINNED_TAB_WIDTH_CLASS : TAB_WIDTH_CLASS,
             // The tab being carried draws above its neighbours, and its own
             // transform must not animate while the pointer is driving it.
@@ -456,8 +485,35 @@ function BrowserSurfaceTabStripTab({
             {...(isPinned
               ? { "aria-label": pinnedLabel, title: pinnedLabel }
               : {})}
-            onClick={() => {
-              onActivate(tab.id);
+            onClick={onSelectTab}
+            onKeyDown={(event) => {
+              if (event.key === "Delete") {
+                event.preventDefault();
+                onClose(tab.id);
+              }
+              if (event.key === "Enter" || event.key === " ") return;
+              const step =
+                event.key === "ArrowRight"
+                  ? 1
+                  : event.key === "ArrowLeft"
+                    ? -1
+                    : 0;
+              if (step) {
+                const list = event.currentTarget.closest('[role="tablist"]');
+                const nodes = [
+                  ...(list?.querySelectorAll<HTMLButtonElement>(
+                    '[role="tab"]',
+                  ) ?? []),
+                ];
+                const index = nodes.indexOf(event.currentTarget);
+                const next =
+                  nodes[(index + step + nodes.length) % nodes.length];
+                if (next) {
+                  event.preventDefault();
+                  next.focus();
+                  next.click();
+                }
+              }
             }}
             className={cn(
               "flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
@@ -490,7 +546,7 @@ function BrowserSurfaceTabStripTab({
               // `relative`, which tailwind-merge would apply *over* the
               // `absolute` below — which is what threw this control out of the
               // tab in desktop chrome.
-              className="absolute inset-y-1 right-1 flex items-center rounded px-0.5 opacity-0 transition-opacity hover:bg-state-active group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-full hover:bg-state-active focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               {/* Same size Patcher's other tab close affordance uses (see
                   TAB_PILL_AFFORDANCE_ICON_CLASS): the control reads as a
@@ -504,7 +560,16 @@ function BrowserSurfaceTabStripTab({
       {/* Patcher's own entries first, then whatever plugins added — the same order
           the page's context menu uses, so a plugin cannot displace the entry a
           user is reaching for. */}
-      <ContextMenuContent className="w-52">
+      <ContextMenuContent className="w-56">
+        {beforeMenu}
+        {canMute && (
+          <ContextMenuItem
+            onSelect={() => getDesktopBrowserApi()?.reload(tab.id)}
+          >
+            <Icon name="RotateCcw" />
+            Reload
+          </ContextMenuItem>
+        )}
         {canDuplicate ? (
           <ContextMenuItem
             onSelect={() => {
@@ -558,6 +623,7 @@ function BrowserSurfaceTabStripTab({
           <Icon name="X" aria-hidden />
           Close tab
         </ContextMenuItem>
+        {afterMenu}
         {tabActions.length === 0 ? null : <ContextMenuSeparator />}
         {tabActions.map((action) => (
           <ContextMenuItem
@@ -575,6 +641,22 @@ function BrowserSurfaceTabStripTab({
   );
 }
 
+export function useTabStripChrome() {
+  const [desktopInfo] = useState(getPatcherDesktopInfo);
+  const windowState = useDesktopWindowState();
+  const isLeadingPanelShowing = useIsLeadingPanelShowing();
+  return {
+    usesDesktopChrome: shouldUseMacosDesktopChrome(desktopInfo),
+    chromeReserveClassName: resolveTabStripChromeReserveClassName({
+      isCompactViewport: useIsCompactViewport(),
+      isSidebarShowing: useOptionalIsSidebarShowing(),
+      reserveMacosTrafficLights:
+        !isLeadingPanelShowing &&
+        shouldReserveMacosTrafficLights({ desktopInfo, windowState }),
+    }),
+  };
+}
+
 const NO_LOADING_TAB_IDS: ReadonlySet<string> = new Set();
 const NO_MUTED_TAB_IDS: ReadonlySet<string> = new Set();
 const NO_PLUGIN_TAB_STATUSES: ReadonlyMap<string, PluginBrowserTabStatus> =
@@ -582,6 +664,9 @@ const NO_PLUGIN_TAB_STATUSES: ReadonlyMap<string, PluginBrowserTabStatus> =
 const NO_TAB_ACTIONS: readonly BrowserSurfaceTabAction[] = [];
 
 export function BrowserSurfaceTabStrip({
+  tabSearch,
+  onCloseMany,
+  onNewToRight,
   activeTabId,
   favicons = {},
   loadingTabIds = NO_LOADING_TAB_IDS,
@@ -601,7 +686,6 @@ export function BrowserSurfaceTabStrip({
   tabOwners = EMPTY_BROWSER_TAB_OWNERS,
   tabs,
 }: BrowserSurfaceTabStripProps) {
-  const [desktopInfo] = useState(getPatcherDesktopInfo);
   // Which tab's menu is open, rather than a plain boolean: right-clicking a
   // second tab opens its menu and closes the first one's, and the two callbacks
   // can arrive in either order. Keyed by id, a stale close cannot cancel a live
@@ -615,7 +699,8 @@ export function BrowserSurfaceTabStrip({
     },
     [],
   );
-  const isTabMenuOpen = menuTabId !== null;
+  const isTabMenuOpen =
+    menuTabId !== null && tabs.some((t) => t.id === menuTabId);
   useEffect(() => {
     onMenuOpenChange?.(isTabMenuOpen);
   }, [isTabMenuOpen, onMenuOpenChange]);
@@ -633,6 +718,45 @@ export function BrowserSurfaceTabStrip({
       activationConstraint: { delay: 200, tolerance: 6 },
     }),
   );
+  const groups = useTabGroups(tabs, activeTabId, onActivate, onOpen);
+  const [selection, setSelection] = useState<string[]>([]);
+  const selected = selection.filter((id) => tabs.some((t) => t.id === id));
+  function select(
+    event: React.MouseEvent,
+    tab: BrowserSurfaceTab,
+    index: number,
+  ) {
+    if (event.shiftKey && activeTabId) {
+      const anchor = tabs.findIndex((t) => t.id === activeTabId);
+      setSelection(
+        tabs
+          .slice(Math.min(anchor, index), Math.max(anchor, index) + 1)
+          .map((t) => t.id),
+      );
+    } else if (event.metaKey || event.ctrlKey) {
+      const ids = new Set(selected);
+      if (activeTabId) ids.add(activeTabId);
+      if (ids.has(tab.id)) ids.delete(tab.id);
+      else ids.add(tab.id);
+      setSelection([...ids]);
+    } else {
+      setSelection([]);
+      onActivate(tab.id);
+    }
+  }
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const reveal = () =>
+      list
+        ?.querySelector('[aria-selected="true"]')
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    reveal();
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [activeTabId, tabs.length]);
   const tabIds = useMemo(() => tabs.map((tab) => tab.id), [tabs]);
   const handleClickCapture = useCallback<MouseEventHandler<HTMLDivElement>>(
     (event) => {
@@ -670,29 +794,17 @@ export function BrowserSurfaceTabStrip({
       if (toIndex === -1) {
         return;
       }
-      onMove({ tabId: String(event.active.id), toIndex });
+      const tabId = String(event.active.id);
+      if (selection.includes(tabId))
+        onMove({ tabId, toIndex, selectedIds: selection });
+      else {
+        setSelection([]);
+        onMove({ tabId, toIndex });
+      }
     },
-    [clearDragClickSuppressionSoon, onMove, tabIds],
+    [clearDragClickSuppressionSoon, onMove, tabIds, selection],
   );
-  const desktopWindowState = useDesktopWindowState();
-  const isCompactViewport = useIsCompactViewport();
-  const isSidebarShowing = useOptionalIsSidebarShowing();
-  const isLeadingPanelShowing = useIsLeadingPanelShowing();
-  const usesDesktopChrome = shouldUseMacosDesktopChrome(desktopInfo);
-  const chromeReserveClassName = resolveTabStripChromeReserveClassName({
-    isCompactViewport,
-    isSidebarShowing,
-    // Not while the plugin panel is there: it owns the window's leading edge
-    // and holds the lights' strip open itself.
-    reserveMacosTrafficLights:
-      !isLeadingPanelShowing &&
-      shouldReserveMacosTrafficLights({
-        desktopInfo,
-        windowState: desktopWindowState,
-      }),
-  });
-  // In desktop chrome the strip is the window's drag handle, so every control on
-  // it has to opt back out of dragging to stay clickable.
+  const { chromeReserveClassName, usesDesktopChrome } = useTabStripChrome();
   const noDragClassName = usesDesktopChrome ? MACOS_WINDOW_NO_DRAG_CLASS : null;
   return (
     <div
@@ -700,7 +812,7 @@ export function BrowserSurfaceTabStrip({
         // Its own recessed step rather than the sidebar's: an unselected tab is
         // the strip showing through, so the strip is what has to sit below the
         // selected tab's plate.
-        "flex shrink-0 items-stretch gap-1 border-b border-border bg-browser-tab-strip px-4 py-1",
+        "flex shrink-0 items-stretch gap-1 bg-browser-tab-strip px-4 pt-2",
         // The shared title-bar row: the pinned trigger and the traffic lights are
         // centered on this height, so a shorter strip would let them spill onto
         // the omnibox row below.
@@ -720,13 +832,14 @@ export function BrowserSurfaceTabStrip({
           button immediately after the last tab instead of against the right edge
           — and "by its tabs" holds only because each tab caps its own
           contribution (see TAB_WIDTH_CLASS); `min-w-0` still lets it be squeezed
-          below its content, and then it clips. No scrolling: past the width floor
-          the strip clips, which is the cost of the floor being a floor. */}
+          below its content. Beyond the floor the wheel and tab activation
+          move the clipped list without giving the row a scrollbar. */}
       {/* Reordering is a drag within this one row, so the carried tab never
           leaves the box and needs no lifted clone portaled past the `overflow`
           — unlike the thread panel's strip, which scrolls. The axis is
           restricted for the same reason: a tab dragged upwards would only be
           able to come back down. */}
+      {tabSearch}
       <DndContext
         sensors={sensors}
         modifiers={TAB_DRAG_MODIFIERS}
@@ -735,7 +848,13 @@ export function BrowserSurfaceTabStrip({
         onDragEnd={handleDragEnd}
       >
         <SortableContext
-          items={tabIds}
+          items={
+            groups.collapsed.size
+              ? tabs
+                  .filter((t) => !t.group || !groups.collapsed.has(t.group.id))
+                  .map((t) => t.id)
+              : tabIds
+          }
           strategy={horizontalListSortingStrategy}
         >
           <div
@@ -752,43 +871,110 @@ export function BrowserSurfaceTabStrip({
               // is the positioned one — see `z-10` on the tab).
               !isCarryingTab && "overflow-hidden",
             )}
+            ref={listRef}
+            onWheel={(event) => {
+              event.currentTarget.scrollLeft += event.deltaX || event.deltaY;
+            }}
             role="tablist"
             aria-label="Browser tabs"
             onClickCapture={handleClickCapture}
           >
-            {tabs.map((tab, index) => (
-              <BrowserSurfaceTabStripTab
-                key={tab.id}
-                faviconDataUrl={favicons[tab.id] ?? null}
-                isActive={tab.id === activeTabId}
-                isDraggable={tabs.length > 1}
-                isLoading={loadingTabIds.has(tab.id)}
-                isMuted={mutedTabIds.has(tab.id)}
-                noDragClassName={noDragClassName}
-                onActivate={onActivate}
-                onClose={onClose}
-                onDuplicate={onDuplicate}
-                onMenuOpenChange={handleMenuOpenChange}
-                onRunTabAction={onRunTabAction}
-                onSetMuted={onSetMuted}
-                onSetPinned={onSetPinned}
-                onTakeBack={onTakeBack ?? null}
-                claim={tabOwners.get(tab.id) ?? null}
-                pluginStatus={pluginStatuses.get(tab.id) ?? null}
-                // Chromium's separator rule: a hairline on the edge two plain tabs
-                // share, and none touching the selected tab, which is already
-                // bounded by its own fill. Tabs sit flush, so "the edge they share"
-                // is one edge — hence a divider drawn on it rather than a gap
-                // between them.
-                showsDivider={
-                  index > 0 &&
-                  tab.id !== activeTabId &&
-                  tabs[index - 1]?.id !== activeTabId
-                }
-                tab={tab}
-                tabActions={tabActions}
-              />
-            ))}
+            {tabs.map((tab, index) => {
+              const group = tab.group;
+              const ids =
+                selected.length > 1 && selected.includes(tab.id)
+                  ? selected
+                  : [tab.id];
+              const others = tabs.filter(
+                (t) => !t.pinned && !ids.includes(t.id),
+              );
+              const right = tabs
+                .slice(index + 1)
+                .filter((t) => !t.pinned && !ids.includes(t.id));
+              const close = (targets: string[]) => {
+                setSelection([]);
+                if (onCloseMany) onCloseMany(targets);
+                else targets.forEach((id) => onClose(id));
+              };
+              return (
+                <Fragment key={tab.id}>
+                  {group && group.id !== tabs[index - 1]?.group?.id && (
+                    <TabGroupChip
+                      group={group}
+                      tabs={tabs}
+                      controller={groups}
+                      onClose={(ids) => {
+                        if (ids.length === tabs.length) onOpen();
+                        close(ids);
+                      }}
+                      onNew={onNewToRight ?? onOpen}
+                    />
+                  )}
+                  {(!group || !groups.collapsed.has(group.id)) && (
+                    <BrowserSurfaceTabStripTab
+                      selected={selected.includes(tab.id)}
+                      onSelectTab={(event) => select(event, tab, index)}
+                      beforeMenu={
+                        <>
+                          {onNewToRight && (
+                            <ContextMenuItem
+                              onSelect={() => onNewToRight(tab.id)}
+                            >
+                              New tab to the right
+                            </ContextMenuItem>
+                          )}
+                          {!tab.pinned && groups.menu(ids, group)}
+                        </>
+                      }
+                      afterMenu={
+                        <>
+                          <ContextMenuItem
+                            disabled={!others.length}
+                            onSelect={() => close(others.map((t) => t.id))}
+                          >
+                            Close other tabs
+                          </ContextMenuItem>
+                          <ContextMenuItem
+                            disabled={!right.length}
+                            onSelect={() => close(right.map((t) => t.id))}
+                          >
+                            Close tabs to the right
+                          </ContextMenuItem>
+                        </>
+                      }
+                      key={tab.id}
+                      faviconDataUrl={favicons[tab.id] ?? null}
+                      isActive={tab.id === activeTabId}
+                      isDraggable={tabs.length > 1}
+                      isLoading={loadingTabIds.has(tab.id)}
+                      isMuted={mutedTabIds.has(tab.id)}
+                      noDragClassName={noDragClassName}
+                      onClose={() => close(ids)}
+                      onDuplicate={onDuplicate}
+                      onMenuOpenChange={handleMenuOpenChange}
+                      onRunTabAction={onRunTabAction}
+                      onSetMuted={onSetMuted}
+                      onSetPinned={onSetPinned}
+                      onTakeBack={onTakeBack ?? null}
+                      claim={tabOwners.get(tab.id) ?? null}
+                      pluginStatus={pluginStatuses.get(tab.id) ?? null}
+                      // Chromium's separator rule: a hairline on the edge two plain tabs
+                      // share, and none touching the selected tab, which is already
+                      // bounded by its own fill. Tabs sit flush, so "the edge they share"
+                      // is one edge — hence a divider drawn on it rather than a gap
+                      // between them.
+                      showsDivider={
+                        index > 0 &&
+                        tab.id !== activeTabId &&
+                        tabs[index - 1]?.id !== activeTabId
+                      }
+                      tab={tab}
+                      tabActions={tabActions}
+                    />
+                  )}
+                </Fragment>
+              );
+            })}
           </div>
         </SortableContext>
       </DndContext>
@@ -797,7 +983,7 @@ export function BrowserSurfaceTabStrip({
         aria-label="New tab"
         onClick={onOpen}
         className={cn(
-          "flex shrink-0 items-center rounded-md px-2 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          "my-auto flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
           noDragClassName,
         )}
       >

@@ -6,6 +6,7 @@ import {
   closeBrowserSurfaceTab,
   duplicateBrowserSurfaceTab,
   EMPTY_BROWSER_SURFACE_TABS_STATE,
+  groupSurfaceTabs,
   getActiveBrowserSurfaceTab,
   isPinnedSurfaceTab,
   MAX_CLOSED_BROWSER_SURFACE_TABS,
@@ -27,7 +28,98 @@ function stateWith(ids: readonly string[], activeTabId: string | null) {
   return { activeTabId, tabs: ids.map((id) => tab(id)) };
 }
 
+describe("tab groups", () => {
+  const group = { id: "project", name: "Project", color: "green" as const };
+  it("collects selected tabs in order, keeps pins separate, and restores from storage", () => {
+    const initial = setBrowserSurfaceTabPinned(
+      stateWith(["a", "b", "c", "d"], "c"),
+      { pinned: true, tabId: "a" },
+    );
+    const grouped = groupSurfaceTabs(initial, new Set(["a", "b", "d"]), group);
+    expect(grouped.tabs.map((t) => [t.id, t.group?.id])).toEqual([
+      ["a", undefined],
+      ["b", "project"],
+      ["d", "project"],
+      ["c", undefined],
+    ]);
+    expect(
+      parseBrowserSurfaceTabsState(
+        JSON.stringify(grouped),
+        EMPTY_BROWSER_SURFACE_TABS_STATE,
+      ),
+    ).toEqual(grouped);
+    const moved = moveBrowserSurfaceTab(grouped, { tabId: "c", toIndex: 2 });
+    expect(moved.tabs[2].group).toEqual(group);
+    const ungrouped = groupSurfaceTabs(moved, new Set(["c"]));
+    expect(ungrouped.tabs.map((t) => t.id)).toEqual(["a", "b", "d", "c"]);
+    expect(ungrouped.tabs[3].group).toBeUndefined();
+    const pinned = setBrowserSurfaceTabPinned(grouped, {
+      tabId: "b",
+      pinned: true,
+    });
+    expect(pinned.tabs[1].group).toBeUndefined();
+  });
+  it("keeps duplicates and links in the group and reopens with its latest name", () => {
+    const state = groupSurfaceTabs(
+      stateWith(["a", "b", "c"], "b"),
+      new Set(["a", "b"]),
+      group,
+    );
+    const duplicate = duplicateBrowserSurfaceTab(state, {
+      tab: tab("x"),
+      sourceTabId: "a",
+    });
+    expect(duplicate.tabs[1].group).toEqual(group);
+    expect(
+      addBrowserSurfaceTab(state, tab("y"), { openerTabId: "a" }).tabs[1].group,
+    ).toEqual(group);
+    const renamed = groupSurfaceTabs(
+      closeBrowserSurfaceTab(state, "b"),
+      new Set(["a"]),
+      { ...group, name: "Work" },
+    );
+    const reopened = reopenBrowserSurfaceTab(renamed, {
+      index: 2,
+      tab: state.tabs[1],
+    });
+    expect(reopened.tabs[1]).toMatchObject({
+      id: "b",
+      group: { name: "Work" },
+    });
+  });
+});
+
 describe("browser surface tabs", () => {
+  it("drags a selection together without crossing the pin boundary", () => {
+    const state = setBrowserSurfaceTabPinned(
+      stateWith(["pin", "one", "two", "three", "four"], "one"),
+      { tabId: "pin", pinned: true },
+    );
+    const moved = moveBrowserSurfaceTab(state, {
+      tabId: "one",
+      toIndex: 4,
+      selectedIds: ["pin", "one", "three"],
+    });
+    expect(moved.tabs.map((t) => t.id)).toEqual([
+      "pin",
+      "two",
+      "four",
+      "one",
+      "three",
+    ]);
+    expect(moved.activeTabId).toBe("one");
+    const inserted = addBrowserSurfaceTab(moved, tab("new"), {
+      rightOf: "pin",
+    });
+    expect(inserted.tabs.map((t) => t.id)).toEqual([
+      "pin",
+      "new",
+      "two",
+      "four",
+      "one",
+      "three",
+    ]);
+  });
   it("appends a new tab and focuses it", () => {
     const first = addBrowserSurfaceTab(
       EMPTY_BROWSER_SURFACE_TABS_STATE,

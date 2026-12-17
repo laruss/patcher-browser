@@ -28,6 +28,11 @@
       "types": "./src/browser-control.ts",
       "default": "./src/browser-control.ts"
     },
+    "./chromium-import": {
+      "source": "./src/chromium-import.ts",
+      "types": "./src/chromium-import.ts",
+      "default": "./src/chromium-import.ts"
+    },
     "./browser-history": {
       "source": "./src/browser-history.ts",
       "types": "./src/browser-history.ts",

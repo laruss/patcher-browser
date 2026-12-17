@@ -33,6 +33,7 @@ const SUGGESTION_KIND_PRESENTATION: Record<
   OmniboxSuggestionKind,
   SuggestionKindPresentation
 > = {
+  bookmark: { icon: "Star", label: "Bookmark" },
   history: { icon: "Clock", label: "History" },
   navigate: { icon: "Globe", label: "Go" },
   // A plugin row's real source is its own label; this is only the fallback for

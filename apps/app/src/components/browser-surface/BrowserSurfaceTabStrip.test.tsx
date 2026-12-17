@@ -432,6 +432,40 @@ describe("app tabs in the strip", () => {
 // where the rules are asserted: which entries a kind of tab gets, and what
 // picking one asks for.
 describe("browser surface tab menu", () => {
+  it("closes tabs to the right and protects pins during bulk close", () => {
+    const { onClose } = renderStrip([
+      { ...browserTab("p", "Pin"), pinned: true },
+      browserTab("a", "First"),
+      browserTab("b", "Second"),
+      browserTab("c", "Third"),
+    ]);
+    fireEvent.contextMenu(tabBox("Second"));
+    fireEvent.click(screen.getByText("Close tabs to the right"));
+    expect(onClose.mock.calls).toEqual([["c"]]);
+    onClose.mockClear();
+    fireEvent.contextMenu(tabBox("Second"));
+    fireEvent.click(screen.getByText("Close other tabs"));
+    expect(onClose.mock.calls).toEqual([["a"], ["c"]]);
+  });
+  it("closes with the middle mouse button and supports range selection", () => {
+    const { onClose, onActivate } = renderStrip([
+      browserTab("a", "First"),
+      browserTab("b", "Second"),
+      browserTab("c", "Third"),
+    ]);
+    fireEvent(
+      tabBox("Third"),
+      new MouseEvent("auxclick", { bubbles: true, button: 1 }),
+    );
+    expect(onClose).toHaveBeenCalledWith("c");
+    expect(onActivate).not.toHaveBeenCalled();
+    onClose.mockClear();
+    fireEvent.click(screen.getByRole("tab", { name: "Second" }), {
+      shiftKey: true,
+    });
+    fireEvent.click(screen.getByLabelText("Close First"));
+    expect(onClose.mock.calls).toEqual([["a"], ["b"]]);
+  });
   it("offers duplicate, pin, mute and close on a page", () => {
     renderStrip([browserTab("tab-1", "A")]);
 

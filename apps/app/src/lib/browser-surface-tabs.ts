@@ -55,6 +55,23 @@ export interface AppSurfaceTab extends SurfaceTabPinning {
   title: string | null;
 }
 
+export const tabGroupSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().max(80),
+  color: z.enum([
+    "grey",
+    "blue",
+    "red",
+    "yellow",
+    "green",
+    "pink",
+    "purple",
+    "cyan",
+    "orange",
+  ]),
+});
+export type TabGroup = z.infer<typeof tabGroupSchema>;
+
 /**
  * Pinning, which this surface adds to either kind of tab.
  *
@@ -67,6 +84,7 @@ export interface AppSurfaceTab extends SurfaceTabPinning {
  * thread panel's, whose strip has no pinned block.
  */
 interface SurfaceTabPinning {
+  group?: TabGroup;
   pinned?: boolean;
 }
 
@@ -123,6 +141,7 @@ const webSurfaceTabSchema = z
     id: z.string().min(1),
     kind: z.literal("browser"),
     openerTabId: z.string().min(1).optional(),
+    group: tabGroupSchema.optional(),
     pinned: z.boolean().optional(),
     title: z.string().min(1).nullable(),
     url: z.string(),
@@ -134,6 +153,7 @@ const appSurfaceTabSchema = z
     id: z.string().min(1),
     kind: z.literal("app"),
     path: z.string().min(1),
+    group: tabGroupSchema.optional(),
     pinned: z.boolean().optional(),
     title: z.string().min(1).nullable(),
   })
@@ -218,7 +238,7 @@ function openedBrowserSurfaceTabIndex(
   for (let at = anchor; at < tabs.length; at += 1) {
     const next = tabs[at];
     const from = isWebSurfaceTab(next) ? next.openerTabId : undefined;
-    if (from === undefined) {
+    if (from === undefined || next.group?.id !== opener.group?.id) {
       break;
     }
     if (from === openerTabId) {
@@ -229,6 +249,8 @@ function openedBrowserSurfaceTabIndex(
 }
 
 export interface AddBrowserSurfaceTabOptions {
+  /** Explicit “New tab to the right”, independent of link opener ordering. */
+  rightOf?: string;
   /**
    * The tab whose page opened this one, which decides where it lands — see
    * {@link openedBrowserSurfaceTabIndex}. Absent for a tab no page opened: the
@@ -240,10 +262,22 @@ export interface AddBrowserSurfaceTabOptions {
 export function addBrowserSurfaceTab(
   state: BrowserSurfaceTabsState,
   tab: BrowserSurfaceTab,
-  { openerTabId }: AddBrowserSurfaceTabOptions = {},
+  { openerTabId, rightOf }: AddBrowserSurfaceTabOptions = {},
 ): BrowserSurfaceTabsState {
   if (state.tabs.some((existing) => existing.id === tab.id)) {
     return activateBrowserSurfaceTab(state, tab.id);
+  }
+  if (rightOf) {
+    const index = state.tabs.findIndex((t) => t.id === rightOf);
+    const source = state.tabs[index];
+    if (source) {
+      const tabs = [...state.tabs];
+      const at = source.pinned
+        ? tabs.filter(isPinnedSurfaceTab).length
+        : index + 1;
+      tabs.splice(at, 0, withGroup(tab, source.group));
+      return { tabs, activeTabId: tab.id };
+    }
   }
   const index =
     openerTabId === undefined
@@ -252,13 +286,16 @@ export function addBrowserSurfaceTab(
   if (index === null) {
     return { activeTabId: tab.id, tabs: [...state.tabs, tab] };
   }
+  const group = state.tabs.find((t) => t.id === openerTabId)?.group;
   return {
     activeTabId: tab.id,
     // No `orderPinnedFirst` here: the index is already inside the unpinned
     // block, so a link from a pinned page cannot split the pinned one.
     tabs: [
       ...state.tabs.slice(0, index),
-      isWebSurfaceTab(tab) ? { ...tab, openerTabId } : tab,
+      isWebSurfaceTab(tab)
+        ? { ...tab, openerTabId, ...(group ? { group } : {}) }
+        : tab,
       ...state.tabs.slice(index),
     ],
   };
@@ -320,6 +357,42 @@ function withoutSurfaceTabPinning(tab: BrowserSurfaceTab): BrowserSurfaceTab {
   return rest;
 }
 
+function withGroup(
+  tab: BrowserSurfaceTab,
+  group: TabGroup | undefined,
+): BrowserSurfaceTab {
+  if (group) return { ...tab, group };
+  if (!tab.group) return tab;
+  const { group: _group, ...rest } = tab;
+  return rest;
+}
+
+/** Members stay contiguous, including when a middle tab leaves its group. */
+export function groupSurfaceTabs(
+  state: BrowserSurfaceTabsState,
+  ids: ReadonlySet<string>,
+  group?: TabGroup,
+): BrowserSurfaceTabsState {
+  const picked = state.tabs.filter(
+    (t) => ids.has(t.id) && !isPinnedSurfaceTab(t),
+  );
+  if (!picked.length) return state;
+  const rest = state.tabs.filter(
+    (t) => !ids.has(t.id) || isPinnedSurfaceTab(t),
+  );
+  let at = state.tabs.indexOf(picked[0]);
+  const target = group?.id ?? picked[0].group?.id;
+  if (target) {
+    const last = rest.map((t) => t.group?.id).lastIndexOf(target);
+    if (last >= 0) at = last + 1;
+  }
+  // Creating a new group inside an existing one must not split the old group.
+  while (rest[at]?.group && rest[at - 1]?.group?.id === rest[at].group?.id)
+    at++;
+  rest.splice(at, 0, ...picked.map((t) => withGroup(t, group)));
+  return { ...state, tabs: rest };
+}
+
 export function setBrowserSurfaceTabPinned(
   state: BrowserSurfaceTabsState,
   { pinned, tabId }: { pinned: boolean; tabId: string },
@@ -330,9 +403,17 @@ export function setBrowserSurfaceTabPinned(
       return tab;
     }
     changed = true;
-    return pinned ? { ...tab, pinned: true } : withoutSurfaceTabPinning(tab);
+    return pinned
+      ? { ...withGroup(tab, undefined), pinned: true }
+      : withoutSurfaceTabPinning(tab);
   });
   return changed ? { ...state, tabs: orderPinnedFirst(tabs) } : state;
+}
+
+export interface MoveSurfaceTabArgs {
+  tabId: string;
+  toIndex: number;
+  selectedIds?: readonly string[];
 }
 
 /**
@@ -348,7 +429,7 @@ export function setBrowserSurfaceTabPinned(
  */
 export function moveBrowserSurfaceTab(
   state: BrowserSurfaceTabsState,
-  { tabId, toIndex }: { tabId: string; toIndex: number },
+  { tabId, toIndex, selectedIds }: MoveSurfaceTabArgs,
 ): BrowserSurfaceTabsState {
   const from = state.tabs.findIndex((tab) => tab.id === tabId);
   const moved = state.tabs[from];
@@ -365,9 +446,17 @@ export function moveBrowserSurfaceTab(
   if (to === from) {
     return state;
   }
-  const tabs = [...state.tabs];
-  tabs.splice(from, 1);
-  tabs.splice(to, 0, moved);
+  const selected = new Set(selectedIds);
+  selected.add(tabId);
+  const picked = state.tabs.filter(
+    (t) =>
+      selected.has(t.id) && isPinnedSurfaceTab(t) === isPinnedSurfaceTab(moved),
+  );
+  const target = state.tabs[to];
+  if (picked.includes(target)) return state;
+  const tabs = state.tabs.filter((t) => !picked.includes(t));
+  const at = tabs.indexOf(target) + (from < to ? 1 : 0);
+  tabs.splice(at, 0, ...picked.map((tab) => withGroup(tab, target.group)));
   return { ...state, tabs };
 }
 
@@ -389,7 +478,9 @@ export function duplicateBrowserSurfaceTab(
   if (source === undefined || state.tabs.some((one) => one.id === tab.id)) {
     return state;
   }
-  const duplicate = isPinnedSurfaceTab(source) ? { ...tab, pinned: true } : tab;
+  const duplicate = isPinnedSurfaceTab(source)
+    ? { ...tab, pinned: true }
+    : withGroup(tab, source.group);
   return {
     activeTabId: duplicate.id,
     tabs: [
@@ -438,10 +529,27 @@ export function reopenBrowserSurfaceTab(
   if (state.tabs.some((tab) => tab.id === closed.tab.id)) {
     return activateBrowserSurfaceTab(state, closed.tab.id);
   }
-  const index = Math.min(Math.max(closed.index, 0), state.tabs.length);
+  let index = Math.min(Math.max(closed.index, 0), state.tabs.length);
+  const group = closed.tab.group;
+  const existing =
+    group && state.tabs.find((t) => t.group?.id === group.id)?.group;
+  if (
+    existing &&
+    state.tabs[index]?.group?.id !== existing.id &&
+    state.tabs[index - 1]?.group?.id !== existing.id
+  ) {
+    index = state.tabs.map((t) => t.group?.id).lastIndexOf(existing.id) + 1;
+  }
+  if (!existing) {
+    while (
+      state.tabs[index]?.group &&
+      state.tabs[index - 1]?.group?.id === state.tabs[index].group?.id
+    )
+      index++;
+  }
   const tabs = [
     ...state.tabs.slice(0, index),
-    closed.tab,
+    withGroup(closed.tab, existing ?? group),
     ...state.tabs.slice(index),
   ];
   // A pinned tab comes back pinned, and its remembered index is where it sat in
@@ -672,7 +780,7 @@ export interface BrowserSurfaceTabsController {
   /** {@link getBrowserSurfaceWebTabs}, memoised for the deck and the omnibox. */
   webTabs: readonly BrowserFixedPanelTab[];
   activateTab: (tabId: string) => void;
-  closeTab: (tabId: string) => void;
+  closeTab: (tabId: string | readonly string[]) => void;
   /**
    * `activate: false` opens it in the background, leaving the strip pointing
    * where it was — what the surface needs when it is only making sure a page
@@ -683,7 +791,7 @@ export interface BrowserSurfaceTabsController {
    */
   openTab: (
     url?: string,
-    options?: { activate?: boolean; openerTabId?: string },
+    options?: AddBrowserSurfaceTabOptions & { activate?: boolean },
   ) => BrowserFixedPanelTab;
   /**
    * Guarantee the surface has a page to show, adding an empty tab only when
@@ -717,9 +825,10 @@ export interface BrowserSurfaceTabsController {
    */
   duplicateTab: (tabId: string) => BrowserSurfaceTab | null;
   /** Reopen the most recently closed tab, where it left off. */
-  reopenClosedTab: () => void;
+  closedTabs: readonly ClosedBrowserSurfaceTab[];
+  reopenClosedTab: (tabId?: string) => void;
   /** Move a tab to a position in the strip — {@link moveBrowserSurfaceTab}. */
-  moveTab: (args: { tabId: string; toIndex: number }) => void;
+  moveTab: (args: MoveSurfaceTabArgs) => void;
   /** Pin or unpin a tab, moving it into or out of the strip's pinned block. */
   setTabPinned: (args: { pinned: boolean; tabId: string }) => void;
   state: BrowserSurfaceTabsState;
@@ -761,13 +870,17 @@ export function useBrowserSurfaceTabs(): BrowserSurfaceTabsController {
       {
         activate = true,
         openerTabId,
-      }: { activate?: boolean; openerTabId?: string } = {},
+        rightOf,
+      }: AddBrowserSurfaceTabOptions & { activate?: boolean } = {},
     ) => {
       // Built here rather than inside the reducer so the reducers stay pure and
       // directly testable; only this hook needs an id generator.
       const tab = createBrowserSurfaceTab(url);
       setState((current) => {
-        const opened = addBrowserSurfaceTab(current, tab, { openerTabId });
+        const opened = addBrowserSurfaceTab(current, tab, {
+          openerTabId,
+          rightOf,
+        });
         // `addBrowserSurfaceTab` always focuses; put focus back for a background
         // tab, falling through to the new one when there was nothing to keep.
         return activate
@@ -836,8 +949,8 @@ export function useBrowserSurfaceTabs(): BrowserSurfaceTabsController {
   );
 
   const moveTab = useCallback(
-    ({ tabId, toIndex }: { tabId: string; toIndex: number }) => {
-      setState((current) => moveBrowserSurfaceTab(current, { tabId, toIndex }));
+    (args: MoveSurfaceTabArgs) => {
+      setState((current) => moveBrowserSurfaceTab(current, args));
     },
     [setState],
   );
@@ -851,34 +964,46 @@ export function useBrowserSurfaceTabs(): BrowserSurfaceTabsController {
     [setState],
   );
 
-  const setClosedTabs = useSetAtom(closedBrowserSurfaceTabsAtom);
+  const [closedTabs, setClosedTabs] = useAtom(closedBrowserSurfaceTabsAtom);
 
   const closeTab = useCallback(
-    (tabId: string) => {
+    (target: string | readonly string[]) => {
+      const ids = typeof target === "string" ? [target] : target;
+      // One storage write for a whole selection. Record the intermediate
+      // positions so reopening in reverse order restores the original strip.
       setState((current) => {
-        const index = current.tabs.findIndex((tab) => tab.id === tabId);
-        const tab = current.tabs[index];
-        if (tab !== undefined) {
+        const closed: ClosedBrowserSurfaceTab[] = [];
+        const remaining = ids.reduce((next, id) => {
+          const index = next.tabs.findIndex((t) => t.id === id);
+          if (index < 0) return next;
+          closed.push({ index, tab: next.tabs[index] });
+          return closeBrowserSurfaceTab(next, id);
+        }, current);
+        if (closed.length)
           setClosedTabs((stack) =>
-            pushClosedBrowserSurfaceTab(stack, { index, tab }),
+            closed.reduce(pushClosedBrowserSurfaceTab, stack),
           );
-        }
-        return closeBrowserSurfaceTab(current, tabId);
+        return remaining;
       });
     },
     [setClosedTabs, setState],
   );
 
-  const reopenClosedTab = useCallback(() => {
-    setClosedTabs((stack) => {
-      const closed = stack[0];
-      if (closed === undefined) {
-        return stack;
-      }
-      setState((current) => reopenBrowserSurfaceTab(current, closed));
-      return stack.slice(1);
-    });
-  }, [setClosedTabs, setState]);
+  const reopenClosedTab = useCallback(
+    (tabId?: string) => {
+      setClosedTabs((stack) => {
+        const closed = tabId
+          ? stack.find((row) => row.tab.id === tabId)
+          : stack[0];
+        if (closed === undefined) {
+          return stack;
+        }
+        setState((current) => reopenBrowserSurfaceTab(current, closed));
+        return stack.filter((row) => row !== closed);
+      });
+    },
+    [setClosedTabs, setState],
+  );
 
   const activateTab = useCallback(
     (tabId: string) => {
@@ -907,6 +1032,7 @@ export function useBrowserSurfaceTabs(): BrowserSurfaceTabsController {
     activateTab,
     adoptTab,
     closeTab,
+    closedTabs,
     duplicateTab,
     ensureWebTab,
     moveTab,
