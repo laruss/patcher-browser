@@ -20,6 +20,7 @@ import {
 } from "@/test/patcher-desktop-test-utils";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { useBrowserDownloadNotifications } from "@/lib/browser-downloads";
+import { BOOKMARKS_KEY } from "@/lib/browser-bookmarks";
 import { getBrowserSurfaceTabsStorageKey } from "@/lib/browser-surface-tabs";
 import { BrowserSurfaceView } from "./BrowserSurfaceView";
 
@@ -27,6 +28,19 @@ import { BrowserSurfaceView } from "./BrowserSurfaceView";
 // platform jsdom reports — the real binding's scope is pinned server-side.
 const commandFixture = vi.hoisted(() => ({
   keybindings: [
+    {
+      command: "browser.toggleBookmarksBar" as const,
+      desktopOnly: false,
+      shortcut: {
+        key: "b",
+        shift: true,
+        control: true,
+        mod: false,
+        meta: false,
+        alt: false,
+      },
+      when: { all: ["mainSurface" as const], none: [] },
+    },
     {
       command: "browser.recentTab.next" as const,
       desktopOnly: false,
@@ -205,8 +219,96 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.localStorage.removeItem(getBrowserSurfaceTabsStorageKey());
+  window.localStorage.removeItem(BOOKMARKS_KEY);
+  window.localStorage.removeItem("patcher.bookmarks.visible");
+  window.localStorage.removeItem("patcher.browserSurface.showTabs");
   delete window.patcherDesktop;
   vi.unstubAllGlobals();
+});
+
+describe("bookmarks and tab search", () => {
+  it("remembers bar visibility independently of the tab strip and keeps search accessible", async () => {
+    seedTwoLoadedTabs();
+    renderSurface();
+    await screen.findByRole("toolbar", { name: "Bookmarks bar" });
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true, shiftKey: true });
+    expect(screen.queryByRole("toolbar", { name: "Bookmarks bar" })).toBeNull();
+    expect(localStorage.getItem("patcher.bookmarks.visible")).toBe("false");
+    const menu = screen.getByRole("button", { name: "Bookmarks and tabs" });
+    fireEvent.pointerDown(menu, {
+      button: 0,
+      pointerType: "mouse",
+      ctrlKey: false,
+    });
+    fireEvent.click(await screen.findByText("Show tab strip"));
+    expect(screen.queryByRole("tablist", { name: "Browser tabs" })).toBeNull();
+    expect(localStorage.getItem("patcher.browserSurface.showTabs")).toBe(
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Search tabs" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true, shiftKey: true });
+    expect(screen.getByRole("toolbar", { name: "Bookmarks bar" })).toBeTruthy();
+  });
+  it("saves a page once, edits the name and removes it", async () => {
+    seedTwoLoadedTabs();
+    renderSurface();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Bookmark this tab" }),
+    );
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Read later" } });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByRole("button", { name: "Read later" });
+    expect(
+      JSON.parse(localStorage.getItem(BOOKMARKS_KEY) ?? "[]"),
+    ).toMatchObject([{ title: "Read later", url: "https://one.test/" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit bookmark" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(localStorage.getItem(BOOKMARKS_KEY)).toBe("[]");
+  });
+  it("searches by address and restores the selected closed tab", async () => {
+    seedTwoLoadedTabs();
+    renderSurface();
+    fireEvent.click(await screen.findByLabelText("Close two.test"));
+    fireEvent.click(screen.getByRole("button", { name: "Search tabs" }));
+    const search = await screen.findByPlaceholderText("Search tabs");
+    fireEvent.change(search, { target: { value: "two.test" } });
+    expect(screen.getByText("Recently closed")).toBeTruthy();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(
+      (await screen.findByRole("tab", { name: "two.test" })).getAttribute(
+        "aria-selected",
+      ),
+    ).toBe("true");
+  });
+  it("previews profile links and opens just the selected pages without replacing existing tabs", async () => {
+    seedTwoLoadedTabs();
+    renderSurface();
+    window.patcherDesktop!.browser!.pickChromiumTabs = async () => ({
+      kind: "session",
+      source: "Test profile",
+      skipped: 1,
+      links: [
+        {
+          title: "Pinned",
+          url: "https://pinned.test/",
+          folders: [],
+          pinned: true,
+        },
+        { title: "Skip", url: "https://skip.test/", folders: [] },
+      ],
+    });
+    fireEvent.click(await screen.findByText("Import bookmarks and tabs…"));
+    fireEvent.click(await screen.findByText("Choose browser profile"));
+    fireEvent.click(await screen.findByText("Skip"));
+    expect(screen.getAllByRole("tab", { hidden: true })).toHaveLength(2);
+    fireEvent.click(screen.getByText("Open 1 tab"));
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0].getAttribute("aria-label")).toBe("Pinned");
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByText("Skip")).toBeNull();
+  });
 });
 
 describe("BrowserSurfaceView: one owner of the page freeze", () => {

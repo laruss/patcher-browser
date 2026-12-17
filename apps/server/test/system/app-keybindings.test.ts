@@ -159,6 +159,25 @@ describe("app keybindings", () => {
         all: expect.arrayContaining(["browserFocus"]),
       });
 
+      for (const [command, key, shift, alt] of [
+        ["browser.searchTabs", "a", true, false],
+        ["browser.bookmarkPage", "d", false, false],
+        ["browser.bookmarkAllTabs", "d", true, false],
+        ["browser.toggleBookmarksBar", "b", true, false],
+        ["browser.manageBookmarks", "b", false, true],
+      ] as const) {
+        expect(
+          config.keybindings.find((binding) => binding.command === command),
+        ).toMatchObject({
+          desktopOnly: true,
+          shortcut: { key, mod: true, shift, alt },
+          when: {
+            all: expect.arrayContaining(["browserFocus"]),
+            none: expect.arrayContaining(["modalOpen"]),
+          },
+        });
+      }
+
       // Nothing holds plain Alt any more: the model-picker cycle chords were
       // the only ones, and they went with the rest of the inherited set.
       expect(
@@ -185,6 +204,11 @@ describe("app keybindings", () => {
         "browser.newTab",
         "browser.closeTab",
         "browser.reopenClosedTab",
+        "browser.searchTabs",
+        "browser.bookmarkPage",
+        "browser.bookmarkAllTabs",
+        "browser.toggleBookmarksBar",
+        "browser.manageBookmarks",
         ...BROWSER_SELECT_TAB_APP_COMMAND_IDS,
         "browser.selectLastTab",
         "browser.recentTab.next",

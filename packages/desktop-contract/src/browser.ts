@@ -2596,6 +2596,11 @@ export interface PatcherDesktopBrowserApi
    * {@link PatcherDesktopBrowserApi.onExternalUrlsPending}.
    */
   takeExternalUrls?(): Promise<string[]>;
+
+  /** Native picker. Only the selected profile's page titles and links cross IPC. */
+  pickChromiumTabs?(): Promise<
+    import("@patcher/domain/chromium-import").ChromiumImport | null
+  >;
   /**
    * Subscribe to "there are links waiting" nudges, for the case where Patcher was
    * already running when the user clicked one. Carries no payload on purpose:

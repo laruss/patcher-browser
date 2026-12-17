@@ -221,6 +221,31 @@ export const DEFAULT_APP_KEYBINDINGS: AppDefaultKeybindings = [
     { mod: true, shift: true },
     browserWithoutModal,
   ),
+  binding(
+    "browser.searchTabs",
+    "a",
+    { mod: true, shift: true },
+    browserWithoutModal,
+  ),
+  binding("browser.bookmarkPage", "d", { mod: true }, browserWithoutModal),
+  binding(
+    "browser.bookmarkAllTabs",
+    "d",
+    { mod: true, shift: true },
+    browserWithoutModal,
+  ),
+  binding(
+    "browser.toggleBookmarksBar",
+    "b",
+    { mod: true, shift: true },
+    browserWithoutModal,
+  ),
+  binding(
+    "browser.manageBookmarks",
+    "b",
+    { mod: true, alt: true },
+    browserWithoutModal,
+  ),
   ...BROWSER_SELECT_TAB_APP_COMMAND_IDS.map((command, index) =>
     binding(command, String(index + 1), { mod: true }, browserWithoutModal),
   ),

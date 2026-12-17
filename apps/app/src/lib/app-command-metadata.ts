@@ -200,6 +200,31 @@ export const APP_COMMAND_GROUPS: readonly AppCommandGroup[] = [
         "Developer tools",
         "Open or close Chromium's developer tools for the page.",
       ),
+      command(
+        "browser.searchTabs",
+        "Search tabs",
+        "Find open and recently closed tabs.",
+      ),
+      command(
+        "browser.bookmarkPage",
+        "Bookmark this tab",
+        "Save or edit the current page.",
+      ),
+      command(
+        "browser.bookmarkAllTabs",
+        "Bookmark all tabs",
+        "Save open pages to a folder.",
+      ),
+      command(
+        "browser.toggleBookmarksBar",
+        "Show bookmarks bar",
+        "Show or hide the bookmarks bar.",
+      ),
+      command(
+        "browser.manageBookmarks",
+        "Bookmark manager",
+        "Find and organize saved pages.",
+      ),
       command("browser.newTab", "New browser tab", "Open a new browser tab."),
       command(
         "browser.closeTab",

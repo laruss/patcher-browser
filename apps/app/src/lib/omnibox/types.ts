@@ -31,6 +31,7 @@ export type OmniboxSuggestionKind =
   | "navigate"
   | "search"
   | "tab"
+  | "bookmark"
   | "history"
   | "plugin";
 
