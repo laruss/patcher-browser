@@ -768,6 +768,19 @@ export const browserSurfaceTabsAtom = atomWithStorage<BrowserSurfaceTabsState>(
   { getOnInit: true },
 );
 
+// The window bridge and the mounted tab can both see the same navigation.
+// Avoid serializing the entire strip again on duplicate or unrelated pushes.
+export const updateBrowserSurfaceTabAtom = atom(
+  null,
+  (get, set, args: UpdateBrowserSurfaceTabArgs) => {
+    const current = get(browserSurfaceTabsAtom);
+    const next = updateBrowserSurfaceTab(current, args);
+    if (next !== current) {
+      set(browserSurfaceTabsAtom, next);
+    }
+  },
+);
+
 /** Session-scoped; see {@link pushClosedBrowserSurfaceTab} for why. */
 const closedBrowserSurfaceTabsAtom = atom<readonly ClosedBrowserSurfaceTab[]>(
   [],
@@ -1012,12 +1025,7 @@ export function useBrowserSurfaceTabs(): BrowserSurfaceTabsController {
     [setState],
   );
 
-  const updateTab = useCallback(
-    (args: UpdateBrowserSurfaceTabArgs) => {
-      setState((current) => updateBrowserSurfaceTab(current, args));
-    },
-    [setState],
-  );
+  const updateTab = useSetAtom(updateBrowserSurfaceTabAtom);
 
   const activeTab = useMemo(() => getActiveBrowserSurfaceTab(state), [state]);
   const activeWebTab = useMemo(
