@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1-alpha.17
+
+- **Pick up where you left off.** If a background tab follows a link or
+  redirects, switching back keeps the current page and any text you entered.
+  The tab's title and address also stay up to date while you're in another
+  section of Patcher.
+
+Updates Electron to 45.8.2. Requires macOS 13 (Ventura) or later on Apple Silicon.
+Download this alpha manually from GitHub Releases.
+
 ## 0.1.1-alpha.16
 
 - **Organize tabs.** Select several tabs, group them by color, and collapse a
