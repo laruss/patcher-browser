@@ -7,6 +7,7 @@ import {
   BROWSER_SURFACE_SCOPE_ID,
   browserSurfaceTabsAtom,
   getBrowserSurfaceWebTabs,
+  updateBrowserSurfaceTabAtom,
 } from "../browser-surface-tabs";
 import { browserMutedTabsAtom, withBrowserTabMuted } from "../browser-tab-mute";
 import {
@@ -82,7 +83,16 @@ export function useBrowserAgentBridge(): void {
     // One subscription for the whole window. This is what makes the tools work
     // off-route: the shell pushes navigation state for every view, while
     // BrowserTabContent only listens for the tab it is mounted for.
-    const unsubscribeLiveState = subscribeBrowserLiveState(desktopBrowser);
+    const unsubscribeLiveState = subscribeBrowserLiveState(
+      desktopBrowser,
+      ({ tabId, url, title, isLoading }) => {
+        // Keep the initial link until Chromium commits the first page.
+        if (isLoading && url === "") {
+          return;
+        }
+        store.set(updateBrowserSurfaceTabAtom, { tabId, url, title });
+      },
+    );
 
     // What the chrome draws when something other than the person is driving.
     // Fed here rather than inside `executeBrowserCommand`, because it is about
@@ -246,7 +256,7 @@ export function useBrowserAgentBridge(): void {
           // Registered under the same identity the deck will use when the user
           // finally selects this tab, so the view it finds is this one: an
           // `attach` on an existing entry re-applies bounds and visibility and
-          // loads nothing it is already on. It also means the deck's own
+          // preserves its live page. It also means the deck's own
           // reaping — and a thread teardown — can destroy a view the agent
           // created, which is what keeps this from leaking pages.
           registerBrowserView({

@@ -234,6 +234,32 @@ describe("DesktopBrowserViewManager", () => {
     expect(forceReload).toHaveBeenCalledOnce();
   });
 
+  it("keeps a background navigation when reattached with a stale URL", () => {
+    const manager = createDesktopBrowserViewManager();
+    const hostWindow = new FakeHostWindow({
+      contentBounds: { width: 700, height: 450 },
+      webContentsId: 50,
+    });
+    const tabId = "browser:b";
+    const url = "https://example.com/start";
+    const result = "https://example.com/result";
+    attachBrowserTab({ manager, hostWindow, tabId, url });
+    const view = requireFakeView(0);
+    manager.setVisible({ hostWindow, request: { tabId, visible: false } });
+    view.webContents.emitDidNavigate(result);
+
+    attachBrowserTab({ manager, hostWindow, tabId, url });
+    expect(view.visible).toBe(true);
+    expect(view.webContents.loadURLCalls).toEqual([url]);
+    expect(hostWindow.webContents.sentPayloads.at(-1)).toMatchObject({
+      tabId,
+      url: result,
+    });
+
+    manager.navigate({ hostWindow, request: { tabId, url } });
+    expect(view.webContents.loadURLCalls).toEqual([url, url]);
+  });
+
   it("reloads the active error page without exposing the failed native view", () => {
     const manager = createDesktopBrowserViewManager();
     const hostWindow = new FakeHostWindow({

@@ -32,12 +32,14 @@ export const BROWSER_TAB_SETTLE_TIMEOUT_MS = 15_000;
  */
 export function subscribeBrowserLiveState(
   desktopBrowser: PatcherDesktopBrowserApi | null,
+  onState?: LiveStateListener,
 ): () => void {
   if (desktopBrowser === null) {
     return () => undefined;
   }
   return desktopBrowser.onState((state) => {
     liveStates.set(state.tabId, state);
+    onState?.(state);
     for (const listener of listeners) {
       listener(state);
     }

@@ -2010,8 +2010,10 @@ async function runBrowserCommand(
           title: null,
         }),
       );
+      // After a renderer reload the shell may still have a view we haven't
+      // heard from yet. Navigate it explicitly; a missing view ignores this.
+      desktopBrowser.navigate({ tabId: tab.id, url });
       if (live !== null) {
-        desktopBrowser.navigate({ tabId: tab.id, url });
         await deps.waitForSettled(tab.id);
       }
       const state = deps.getState();

@@ -370,13 +370,6 @@ export interface BrowserViewEntry {
    */
   desiredBounds: PatcherDesktopBrowserViewBounds;
   popupTimestamps: number[];
-  /**
-   * This view is a popup the shell created, and the renderer has not adopted it
-   * yet. It exists because a page called `window.open()`, so it already has its
-   * page — the first `attach` must place it, not load into it, or an OAuth
-   * popup would be navigated away from the flow it was opened for.
-   */
-  shellCreated: boolean;
   /** URL of the icon currently pushed to the renderer, for change detection. */
   faviconUrl: string | null;
   /** Page the icon was resolved for (origin); a mismatch is what makes it stale. */
@@ -3396,7 +3389,6 @@ export function createDesktopBrowserViewManager(
       currentMainFrameLocalOriginKey: null,
       desiredBounds: args.desiredBounds,
       popupTimestamps: [],
-      shellCreated: args.view !== undefined,
       faviconUrl: null,
       faviconPageKey: null,
       faviconFetchTimestamps: [],
@@ -4112,8 +4104,9 @@ export function createDesktopBrowserViewManager(
     },
     attach({ hostWindow, request }) {
       const key = browserViewKey(hostWindow, request.tabId);
+      const retained = entries.get(key);
       const entry =
-        entries.get(key) ??
+        retained ??
         createEntry({
           desiredBounds: request.bounds,
           hostWindow,
@@ -4121,12 +4114,12 @@ export function createDesktopBrowserViewManager(
         });
       setEntryDesiredBounds({ bounds: request.bounds, entry, hostWindow });
       setEntryVisibility(entry, request.visible);
-      if (entry.shellCreated) {
-        // A popup the renderer is adopting: it arrived with its page, and
-        // loading into it would navigate away from the flow it was opened for.
-        // From here it is an ordinary tab.
-        entry.shellCreated = false;
-      } else if (!restoreClosedTabSession(entry, request.url)) {
+      // A retained view (including a popup) may have navigated since the
+      // renderer last saw it. Only a new view needs an initial URL.
+      if (
+        retained === undefined &&
+        !restoreClosedTabSession(entry, request.url)
+      ) {
         loadIfNeeded(entry, request.url);
       }
       pushState(hostWindow, request.tabId);

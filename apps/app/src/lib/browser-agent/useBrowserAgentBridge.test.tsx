@@ -13,8 +13,11 @@ import {
   createNoopDesktopBrowserApi,
   createPatcherDesktopApi,
 } from "@/test/patcher-desktop-test-utils";
+import { liveState, tab } from "@/test/browser-command-harness";
+import { browserSurfaceTabsAtom } from "../browser-surface-tabs";
 import { browserActivityAtom } from "./activity";
 import { browserDrivingAtom } from "./driving";
+import { resetBrowserLiveState } from "./live-state";
 
 /**
  * The half of "who is driving" that reaches a window which is *not* serving the
@@ -167,10 +170,40 @@ const { useBrowserAgentBridge: useBridge } =
 
 afterEach(() => {
   cleanup();
+  resetBrowserLiveState();
   vi.clearAllMocks();
   // `clearAllMocks` also clears the implementation, and every test that does
   // not set its own needs the command it starts to stay unfinished.
   executeBrowserCommand.mockImplementation(() => new Promise(() => undefined));
+});
+
+describe("navigation without a mounted browser surface", () => {
+  it.each(["a", "b"])(
+    "persists redirects in tab %s without switching tabs",
+    (tabId) => {
+      const browser = createNoopDesktopBrowserApi();
+      const onState = vi.spyOn(browser, "onState");
+      const { store } = mountBridge(browser);
+      const start = "https://example.com/start";
+      const result = "https://example.com/result";
+      const initial = {
+        activeTabId: "a",
+        tabs: [tab("a", start), tab("b", start)],
+      };
+      store.set(browserSurfaceTabsAtom, initial);
+      const push = onState.mock.calls[0]![0];
+
+      push(liveState(tabId, { isLoading: true, url: "" }));
+      expect(store.get(browserSurfaceTabsAtom)).toBe(initial);
+      push(liveState(tabId, { url: result, title: "Result" }));
+      expect(store.get(browserSurfaceTabsAtom)).toEqual({
+        activeTabId: "a",
+        tabs: initial.tabs.map((item) =>
+          item.id === tabId ? { ...item, url: result, title: "Result" } : item,
+        ),
+      });
+    },
+  );
 });
 
 describe("the browser agent bridge, in a window that is not serving", () => {

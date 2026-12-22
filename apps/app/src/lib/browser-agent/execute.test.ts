@@ -579,7 +579,7 @@ describe("executeBrowserCommand — navigation", () => {
     expect(outcome.ok).toBe(true);
   });
 
-  it("stores the URL for a tab with no live view instead of failing", async () => {
+  it("stores the URL and targets any retained view before the first state push", async () => {
     const harness = createHarness({
       state: { activeTabId: "a", tabs: [tab("a")] },
     });
@@ -594,8 +594,9 @@ describe("executeBrowserCommand — navigation", () => {
       harness.deps,
     );
 
-    // Nothing to drive yet, but the tab loads this when it is next opened.
-    expect(harness.calls.navigate).toEqual([]);
+    expect(harness.calls.navigate).toEqual([
+      { tabId: "a", url: "https://example.com/later" },
+    ]);
     expect(harness.calls.settled).toEqual([]);
     expect(getBrowserSurfaceWebTabs(harness.state)[0]?.url).toBe(
       "https://example.com/later",
