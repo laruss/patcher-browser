@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.1-alpha.18
+
+- **Return to a waiting dialog.** Switch tabs without losing an unanswered
+  page dialog. If a background tab asks for confirmation, you can answer
+  when you return to it.
+- **Save files and images from the CLI.** Use `patcher browser download <ref>`
+  with a link or image from a browser snapshot. The browser uses the tab's
+  session and saves the file to Downloads. The browser skill now covers both
+  uploads and downloads.
+- **Keep bookmarks in place.** Address bar suggestions open over the bookmarks
+  bar. The browser's right sidebar starts hidden by default.
+
+Requires macOS 13 (Ventura) or later on Apple Silicon.
+Download this alpha manually from GitHub Releases.
+
 ## 0.1.1-alpha.17
 
 - **Pick up where you left off.** If a background tab follows a link or
