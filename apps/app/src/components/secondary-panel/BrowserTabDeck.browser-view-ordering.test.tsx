@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type {
   PatcherDesktopBrowserApi,
   PatcherDesktopBrowserAttachRequest,
+  PatcherDesktopBrowserDialogHandler,
   PatcherDesktopBrowserSetBoundsRequest,
   PatcherDesktopBrowserSetVisibleRequest,
   PatcherDesktopBrowserState,
@@ -191,6 +199,67 @@ describe("BrowserTabDeck native browser first-show ordering", () => {
       value: originalGetBoundingClientRect,
     });
   });
+
+  it.each(["foreground", "background"])(
+    "restores a pending %s dialog only on its own tab",
+    (source) => {
+      const { api } = createRecordingBrowserApi();
+      const listeners = new Set<PatcherDesktopBrowserDialogHandler>();
+      const respond = vi.fn(async () => true);
+      const dialog = {
+        type: "confirm",
+        message: "Continue?",
+        defaultPrompt: "",
+      } as const;
+      let pending = false;
+      function emitDialog() {
+        for (const listener of listeners) listener({ tabId: "a", dialog });
+      }
+      api.onDialog = (listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      };
+      api.attach = ({ tabId }) => {
+        if (tabId === "a" && pending) emitDialog();
+      };
+      api.respondToDialog = respond;
+      installDesktopBrowser(api);
+      const tabs = [
+        makeBrowserTab("a", "https://a.example.com/"),
+        makeBrowserTab("b", "https://b.example.com/"),
+      ];
+      const deck = (active: string) => (
+        <BrowserTabDeck
+          browserTabs={tabs}
+          activeBrowserTabId={active}
+          environmentId="env-1"
+          canShowNativeBrowserView={true}
+          threadId="thread-1"
+          onUpdate={() => {}}
+        />
+      );
+      const { wrapper } = createQueryClientTestHarness();
+      const { rerender } = render(deck("a"), { wrapper });
+      if (source === "background") rerender(deck("b"));
+      pending = true;
+      act(emitDialog);
+      if (source === "foreground") {
+        expect(screen.getByText("Continue?")).toBeTruthy();
+        rerender(deck("b"));
+      }
+      expect(screen.queryByText("Continue?")).toBeNull();
+      expect(respond).not.toHaveBeenCalled();
+      rerender(deck("a"));
+      expect(screen.getByText("Continue?")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "OK" }));
+      expect(respond).toHaveBeenCalledExactlyOnceWith({
+        tabId: "a",
+        accept: true,
+      });
+    },
+  );
 
   it("attaches a URL-bearing tab hidden and shows only after attach plus compact drawer readiness", async () => {
     const { api, calls, attachments, bounds, visibility } =

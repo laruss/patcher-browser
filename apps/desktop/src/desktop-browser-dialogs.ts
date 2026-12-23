@@ -61,6 +61,7 @@ export interface BrowserDialogDeps {
 }
 
 export interface BrowserDialogInterception {
+  pushDialog: (entry: BrowserViewEntry) => void;
   ensureDialogInterception: (
     hostWindow: DesktopBrowserHostWindow,
     tabId: string,
@@ -85,6 +86,13 @@ export function createBrowserDialogInterception({
   applyEntryVisibility,
   captureDialogPlaceholder,
 }: BrowserDialogDeps): BrowserDialogInterception {
+  function pushDialog(entry: BrowserViewEntry): void {
+    send(entry.hostWindow, PATCHER_DESKTOP_BROWSER_DIALOG_CHANNEL, {
+      tabId: entry.tabId,
+      dialog: entry.pendingDialog,
+    });
+  }
+
   /**
    * Take this tab's JavaScript dialogs.
    *
@@ -153,10 +161,7 @@ export function createBrowserDialogInterception({
         };
         captureDialogPlaceholder(hostWindow, tabId, entry);
         applyEntryVisibility(entry, hostWindow);
-        send(hostWindow, PATCHER_DESKTOP_BROWSER_DIALOG_CHANNEL, {
-          tabId,
-          dialog: entry.pendingDialog,
-        });
+        pushDialog(entry);
       });
 
       session.on("Page.javascriptDialogClosed", () => {
@@ -188,10 +193,7 @@ export function createBrowserDialogInterception({
       tabId,
       dataUrl: null,
     });
-    send(hostWindow, PATCHER_DESKTOP_BROWSER_DIALOG_CHANNEL, {
-      tabId,
-      dialog: null,
-    });
+    pushDialog(entry);
     runDeferredAutomationEnd(entry);
   }
 
@@ -268,6 +270,7 @@ export function createBrowserDialogInterception({
   }
 
   return {
+    pushDialog,
     ensureDialogInterception,
     clearPendingDialog,
     respondToTabDialog,

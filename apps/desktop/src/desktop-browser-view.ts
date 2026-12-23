@@ -3496,13 +3496,9 @@ export function createDesktopBrowserViewManager(
         // this tab go back to a native modal nothing can answer for as long as
         // the tab lives. That is what this line is for.
         //
-        // Clearing `pendingDialog` is bookkeeping and *not* a claim that the
-        // page came unblocked — a dialog open when the client went most likely
-        // stands, and no new session can answer it. What it buys is that the
-        // stall refusal beside this stops telling callers to answer a dialog
-        // `browser dialog` cannot reach, and falls back to "busy or wedged",
-        // which is true. Through the same helper the close event uses, so the
-        // app is told rather than left holding a panel over the page.
+        // The page may still be blocked, but a new session cannot answer the
+        // old dialog. Clear it in the app and stop offering it on reattach
+        // or directing callers to `browser dialog` when the page stalls.
         entry.dialogsWired = false;
         clearPendingDialog(entry.hostWindow, entry.tabId, entry);
       },
@@ -3511,15 +3507,16 @@ export function createDesktopBrowserViewManager(
     return session;
   }
 
-  // Taking a tab's dialogs over, and giving the page back, live in
-  // `desktop-browser-dialogs.ts`. What stays here is the three things that path
-  // borrows from this closure.
-  const { ensureDialogInterception, clearPendingDialog, respondToTabDialog } =
-    createBrowserDialogInterception({
-      send,
-      applyEntryVisibility,
-      captureDialogPlaceholder,
-    });
+  const {
+    ensureDialogInterception,
+    clearPendingDialog,
+    respondToTabDialog,
+    pushDialog,
+  } = createBrowserDialogInterception({
+    send,
+    applyEntryVisibility,
+    captureDialogPlaceholder,
+  });
 
   function captureDialogPlaceholder(
     hostWindow: DesktopBrowserHostWindow,
@@ -4107,6 +4104,9 @@ export function createDesktopBrowserViewManager(
         loadIfNeeded(entry, request.url);
       }
       pushState(hostWindow, request.tabId);
+      if (entry.pendingDialog !== null) {
+        pushDialog(entry);
+      }
     },
     print({ hostWindow, tabId }) {
       withEntry({ hostWindow, tabId }, (entry) => {

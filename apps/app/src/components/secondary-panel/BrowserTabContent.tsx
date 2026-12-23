@@ -654,6 +654,12 @@ export function BrowserTabContent({
     const initialBounds = syncInitialBounds();
     const mountUrl = initialUrlRef.current;
     registerBrowserView({ environmentId, tabId, threadId });
+    // A retained view can replay its pending dialog as soon as we attach.
+    const unsubscribeDialog = desktopBrowser.onDialog?.((event) => {
+      if (event.tabId === tabId) {
+        setPageDialog(event.dialog);
+      }
+    });
     desktopBrowser.attach({
       tabId,
       url: mountUrl,
@@ -699,16 +705,6 @@ export function BrowserTabContent({
         return;
       }
       setResizeSnapshotUrl(snapshot.dataUrl);
-    });
-
-    // Dialogs the shell has taken over. Optional for version skew like the rest;
-    // a tab whose debugger never attached still gets Chromium's native modal and
-    // pushes nothing here.
-    const unsubscribeDialog = desktopBrowser.onDialog?.((event) => {
-      if (event.tabId !== tabId) {
-        return;
-      }
-      setPageDialog(event.dialog);
     });
 
     // Questions from the network. Optional for version skew like the rest — an
