@@ -118,10 +118,9 @@ const browserKeyModifierSchema = z.enum(["Alt", "Control", "Meta", "Shift"]);
  * What to do to a page, addressed through the `[ref=eN@G]` markers a snapshot
  * handed out.
  *
- * Structurally identical to the desktop contract's interaction union so the app
- * forwards it rather than rebuilding it field by field — the two are separate
- * because only one of them is version-skewed (the shell can be older than the
- * SPA), not because they say different things.
+ * The app forwards these actions after splitting the snapshot generation off
+ * each ref. Downloads use a separate optional channel on the desktop so the
+ * original interaction schema still works across shell versions.
  */
 export const browserInteractionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -132,6 +131,7 @@ export const browserInteractionSchema = z.discriminatedUnion("action", [
     modifiers: z.array(browserKeyModifierSchema).max(4),
   }),
   z.object({ action: z.literal("hover"), ref: browserRefSchema }),
+  z.object({ action: z.literal("download"), ref: browserRefSchema }),
   z.object({
     action: z.literal("drag"),
     ref: browserRefSchema,
@@ -814,6 +814,12 @@ export const browserCommandValueSchema = z.discriminatedUnion("type", [
      * follow-up read it would otherwise race against the navigation.
      */
     type: z.literal("interacted"),
+    download: z
+      .object({
+        savePath: z.string().min(1).max(4096),
+        state: z.enum(["started", "completed"]),
+      })
+      .optional(),
     tabId: z.string().min(1),
     url: z.string().max(BROWSER_COMMAND_MAX_URL_LENGTH),
     title: z.string().max(BROWSER_COMMAND_MAX_TITLE_LENGTH).nullable(),

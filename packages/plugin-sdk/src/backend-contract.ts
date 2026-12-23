@@ -1590,11 +1590,15 @@ export type PluginBrowserAction =
    * running the desktop app.
    */
   | { action: "upload"; ref: string; paths: string[] }
+  /** Save a link or image to the desktop browser's Downloads folder. */
+  | { action: "download"; ref: string }
   /** Emulated viewport size; both zero restores the panel's own size. */
   | { action: "resize"; width: number; height: number };
 
 /** Where a tab ended up. */
 export interface PluginBrowserPageState {
+  /** Present for downloads. Wait for completion before using a file still being written. */
+  download?: { state: "started" | "completed"; savePath: string };
   tabId: string;
   url: string;
   title: string | null;

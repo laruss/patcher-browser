@@ -44,6 +44,8 @@ function describeInteraction(interaction: BrowserInteraction): string {
       }${interaction.clickCount === 2 ? " x2" : ""}`;
     case "hover":
       return `hover ${interaction.ref}`;
+    case "download":
+      return `download ${interaction.ref}`;
     case "drag":
       return `drag ${interaction.ref} onto ${interaction.targetRef}`;
     case "fill":

@@ -186,6 +186,7 @@ async function dispatch(
         tabId,
         url: result.url,
         title: result.title,
+        ...("download" in result ? { download: result.download } : {}),
       });
     }
     case "page.control":

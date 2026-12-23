@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { patcherDesktopBrowserInteractionSchema } from "@patcher/desktop-contract";
+import {
+  browserResourceRequestSchema,
+  patcherDesktopBrowserInteractionSchema,
+} from "@patcher/desktop-contract";
 import { browserInteractionSchema } from "@patcher/domain";
 
 /**
- * The interaction union is written twice — once in `@patcher/domain` for the wire
+ * The original actions are written twice — once in `@patcher/domain` for the wire
  * between the server and this app, once in `@patcher/desktop-contract` for the wire
  * between this app and the Electron shell. They are separate because only the
- * second one carries version skew, not because they mean different things, and
- * the executor forwards a value parsed by the first straight into the second.
+ * second one carries version skew. Downloads travel on a separate channel,
+ * tested in execute.test.ts and desktop-browser-main-ipc.test.ts.
  *
  * So a field one accepts and the other rejects is a shape that parses on the way
  * in and is refused at the last hop, with the failure surfacing far from the
@@ -54,6 +57,17 @@ const REJECTED: unknown[] = [
 ];
 
 describe("the interaction union, on both wires", () => {
+  it("keeps downloads off the original desktop wire", () => {
+    const interaction = { action: "download", ref: "e3" };
+    expect(browserInteractionSchema.safeParse(interaction).success).toBe(true);
+    expect(
+      patcherDesktopBrowserInteractionSchema.safeParse(interaction).success,
+    ).toBe(false);
+    expect(
+      browserResourceRequestSchema.safeParse({ tabId: "t", interaction }).success,
+    ).toBe(true);
+  });
+
   it("accepts the same actions", () => {
     for (const value of ACCEPTED) {
       expect(

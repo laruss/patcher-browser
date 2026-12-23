@@ -27,6 +27,7 @@ import {
   PATCHER_DESKTOP_BROWSER_GO_FORWARD_CHANNEL,
   PATCHER_DESKTOP_BROWSER_DIALOG_RESPOND_CHANNEL,
   PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_OBSERVE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_NAVIGATE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_OPEN_TAB_CHANNEL,
@@ -275,6 +276,7 @@ describe("desktop preload browser API", () => {
       "detach",
       "dismissCredentialRequest",
       "downloadAction",
+      "downloadResource",
       "endAutomation",
       "executeScopedCommand",
       "find",
@@ -493,6 +495,10 @@ describe("desktop preload browser API", () => {
       tabId: "browser:a",
       interaction: { action: "hover", ref: "e1" },
     });
+    await api.browser.downloadResource?.({
+      tabId: "browser:a",
+      interaction: { action: "download", ref: "e1" },
+    });
     await api.browser.observe?.({
       tabId: "browser:a",
       observation: { kind: "console", limit: 10 },
@@ -528,6 +534,7 @@ describe("desktop preload browser API", () => {
       PATCHER_DESKTOP_BROWSER_SNAPSHOT_TREE_CHANNEL,
       PATCHER_DESKTOP_BROWSER_DIALOG_RESPOND_CHANNEL,
       PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
+      PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL,
       PATCHER_DESKTOP_BROWSER_OBSERVE_CHANNEL,
       PATCHER_DESKTOP_BROWSER_STORAGE_CHANNEL,
       PATCHER_DESKTOP_BROWSER_CONTROL_CHANNEL,

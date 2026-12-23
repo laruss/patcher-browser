@@ -1604,14 +1604,29 @@ async function runBrowserCommand(
       if (!generation.ok) {
         return failure("invalid_command", generation.message);
       }
-      const result = await desktopBrowser.interact({
+      const target = {
         tabId: tab.id,
         ...(generation.generation === null
           ? {}
           : { generation: generation.generation }),
-        // Bare, because the shell's wire is frozen and knows only `eN`.
-        interaction: withBareBrowserRefs(command.interaction),
-      });
+      };
+      const interaction = withBareBrowserRefs(command.interaction);
+      if (interaction.action === "download") {
+        if (!desktopBrowser.downloadResource) {
+          return failure(
+            "unsupported_command",
+            "Update the desktop app to save links and images.",
+          );
+        }
+        const result = await desktopBrowser.downloadResource({
+          ...target,
+          interaction,
+        });
+        if (!result.ok) return interactFailure(result, tab.id);
+        const { tabId, url, title, download } = result;
+        return success({ type: "interacted", tabId, url, title, download });
+      }
+      const result = await desktopBrowser.interact({ ...target, interaction });
       if (!result.ok) {
         return interactFailure(result, tab.id);
       }

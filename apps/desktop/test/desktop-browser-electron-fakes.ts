@@ -312,6 +312,10 @@ export class FakeDownloadItem {
     return this.filename;
   }
 
+  getURLChain(): string[] {
+    return [this.url];
+  }
+
   getURL(): string {
     return this.url;
   }

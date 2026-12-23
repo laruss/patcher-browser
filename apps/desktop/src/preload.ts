@@ -22,6 +22,7 @@ import {
   patcherDesktopBrowserFaviconSchema,
   patcherDesktopBrowserFindResultSchema,
   patcherDesktopBrowserInteractResultSchema,
+  browserResourceResultSchema,
   patcherDesktopBrowserControlResultSchema,
   patcherDesktopBrowserRecordResultSchema,
   patcherDesktopBrowserObserveResultSchema,
@@ -160,6 +161,7 @@ import {
   PATCHER_DESKTOP_BROWSER_SET_DEV_TOOLS_VISIBLE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_DEV_TOOLS_STATE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SNAPSHOT_TREE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_BOUNDS_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SET_VISIBLE_CHANNEL,
@@ -723,6 +725,18 @@ const patcherBrowserApi: PatcherDesktopBrowserApi = {
       const parsed =
         patcherDesktopBrowserSnapshotResultSchema.safeParse(payload);
       return parsed.success ? parsed.data : { ok: false, reason: "failed" };
+    } catch {
+      return { ok: false, reason: "failed" };
+    }
+  },
+  async downloadResource(request) {
+    try {
+      return browserResourceResultSchema.parse(
+        await ipcRenderer.invoke(
+          PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL,
+          request,
+        ),
+      );
     } catch {
       return { ok: false, reason: "failed" };
     }

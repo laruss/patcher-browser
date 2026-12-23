@@ -196,6 +196,8 @@ export const PATCHER_DESKTOP_BROWSER_PAGE_PROMPT_RESPOND_CHANNEL =
 // to be actionable) and a channel per verb would freeze nine copies of it.
 export const PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL =
   "patcher-desktop:browser:interact";
+export const PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL =
+  "patcher-desktop:browser:download-resource";
 // Looking at the page without touching it: screenshot, PDF, console log,
 // network log. One channel for the same reason `interact` is one, and the only
 // automation channel that never attaches the browser debugger.

@@ -7,15 +7,19 @@ import {
   PATCHER_BROWSER_READ_CHECKED_SCRIPT,
 } from "../src/desktop-browser-actions.js";
 import { type DesktopBrowserViewManager } from "../src/desktop-browser-view.js";
+import { RESOURCE_URL_SCRIPT } from "../src/desktop-browser-resource.js";
 import { FakeHostWindow } from "./desktop-browser-host-window-fakes.js";
 import {
   electronMock,
+  FakeDownloadItem,
   resetElectronMock,
 } from "./desktop-browser-electron-fakes.js";
 import {
   attachBrowserTab,
   createDesktopBrowserViewManager,
   requireFakeView,
+  requireWillDownloadListener,
+  TEST_DOWNLOAD_DIRECTORY,
 } from "./desktop-browser-view-manager-harness.js";
 
 /**
@@ -580,6 +584,45 @@ describe("DesktopBrowserViewManager interactions", () => {
     const generation = snapshot.ok ? snapshot.generation : -1;
     return { hostWindow, manager, webContents, scriptResults, generation };
   }
+
+  it("downloads a current ref and reports the sanitized path", async () => {
+    const { manager, hostWindow, webContents, scriptResults, generation } =
+      await attachTabForInteractions();
+    const url = "https://example.com/photo.png";
+    scriptResults.set(RESOURCE_URL_SCRIPT, url);
+    const downloadURL = vi.fn((source: string) => {
+      const item = new FakeDownloadItem("../photo.png", source);
+      requireWillDownloadListener()(
+        { preventDefault: vi.fn() },
+        item,
+        webContents,
+      );
+      item.finish("completed");
+    });
+    Object.assign(webContents, { downloadURL });
+    const request = {
+      tabId: "browser:a",
+      generation,
+      interaction: { action: "download", ref: "e1" },
+    } as const;
+    await expect(
+      manager.interact({
+        hostWindow,
+        request: { ...request, generation: generation + 1 },
+      }),
+    ).resolves.toMatchObject({ ok: false, reason: "stale-refs" });
+    expect(downloadURL).not.toHaveBeenCalled();
+    await expect(
+      manager.interact({ hostWindow, request }),
+    ).resolves.toMatchObject({
+      ok: true,
+      download: {
+        state: "completed",
+        savePath: `${TEST_DOWNLOAD_DIRECTORY}/photo.png`,
+      },
+    });
+    expect(downloadURL).toHaveBeenCalledWith(url);
+  });
 
   function inputEvents(
     webContents: InteractionHarness["webContents"],

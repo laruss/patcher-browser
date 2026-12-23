@@ -1,4 +1,5 @@
 import type { ProtectedCredentialBrowserApi } from "./credentials.js";
+import type { BrowserResourceDownloadApi } from "./browser-resource.js";
 import type { RuntimeSiteBrowserApi } from "./site-access.js";
 import { z } from "zod";
 
@@ -1013,11 +1014,10 @@ export const PATCHER_DESKTOP_BROWSER_MAX_SELECT_VALUES = 20;
 /** Widest viewport an emulated resize may ask for; beyond this is not a page. */
 export const PATCHER_DESKTOP_BROWSER_MAX_VIEWPORT_SIZE = 10_000;
 
-/**
- * A `[ref=eN]` handed out by a snapshot. Shaped, not free-form, so a ref that
- * was never a ref is refused here rather than looked up.
- */
-const patcherDesktopBrowserRefSchema = z.string().regex(/^e[1-9][0-9]{0,5}$/u);
+/** Bare element ref from a snapshot, after the app splits off its generation. */
+export const patcherDesktopBrowserRefSchema = z
+  .string()
+  .regex(/^e[1-9][0-9]{0,5}$/u);
 
 const patcherDesktopBrowserKeyModifierSchema = z.enum([
   "Alt",
@@ -2544,7 +2544,10 @@ export type PatcherDesktopBrowserSnapshotHandler = (
 export type PatcherDesktopBrowserUnsubscribe = () => void;
 
 export interface PatcherDesktopBrowserApi
-  extends RuntimeSiteBrowserApi, ProtectedCredentialBrowserApi {
+  extends
+    RuntimeSiteBrowserApi,
+    ProtectedCredentialBrowserApi,
+    BrowserResourceDownloadApi {
   /** Create (or reuse) and show the view for `tabId`, loading `url` if non-empty. */
   attach(request: PatcherDesktopBrowserAttachRequest): void;
   /** Destroy the view for `tabId` (tears down its `webContents`). */
@@ -2922,12 +2925,8 @@ export interface PatcherDesktopBrowserApi
     answer: PatcherDesktopBrowserPagePromptAnswer,
   ): Promise<boolean>;
   /**
-   * Act on the page — click, fill, press, and the rest — addressing elements by
-   * the refs a {@link PatcherDesktopBrowserApi.snapshot} handed out.
-   *
-   * Waits for the element to be actionable before acting, so a caller does not
-   * have to poll or sleep; the wait is what turns an action from a race into a
-   * command. Optional for the same version skew as the methods above.
+   * Act on snapshot refs, waiting for actionability where needed. New verbs
+   * such as downloadResource have separate optional channels for older shells.
    */
   interact?(
     request: PatcherDesktopBrowserInteractRequest,

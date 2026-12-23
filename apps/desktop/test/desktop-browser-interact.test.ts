@@ -98,12 +98,15 @@ function fakeSession(args: FakeSessionArgs): FakeSession {
   return fake;
 }
 
-function interact(args: {
+async function interact(args: {
   session: CdpSession;
   interaction: PatcherDesktopBrowserInteraction;
   dialogOpen?: () => boolean;
 }): Promise<void> {
-  return performInteraction({
+  await performInteraction({
+    download: async () => {
+      throw new Error("Unexpected download");
+    },
     session: args.session,
     resolveTarget: async () => TARGET,
     request: { tabId: "tab-1", interaction: args.interaction },

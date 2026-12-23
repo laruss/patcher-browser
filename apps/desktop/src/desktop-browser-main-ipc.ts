@@ -25,6 +25,7 @@ import {
   patcherDesktopBrowserControlRequestSchema,
   patcherDesktopBrowserRecordRequestSchema,
   patcherDesktopBrowserInteractRequestSchema,
+  browserResourceRequestSchema,
   patcherDesktopBrowserObserveRequestSchema,
   patcherDesktopBrowserPageReadInRequestSchema,
   patcherDesktopBrowserSnapshotRequestSchema,
@@ -71,6 +72,7 @@ import {
   PATCHER_DESKTOP_BROWSER_CONTROL_CHANNEL,
   PATCHER_DESKTOP_BROWSER_RECORD_CHANNEL,
   PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_OBSERVE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SNAPSHOT_TREE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_SNAPSHOT_IN_CHANNEL,
@@ -669,32 +671,42 @@ export function registerDesktopBrowserIpc(
   // Acting on a page. A malformed payload answers `failed` rather than
   // `no-view`: the tab is not the problem, the request is, and telling the
   // caller to go activate a tab would send it after the wrong fix.
-  ipcMain.handle(
-    PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
-    async (
-      event,
-      payload: unknown,
-    ): Promise<PatcherDesktopBrowserInteractResult> => {
-      const hostWindow = BrowserWindow.fromWebContents(event.sender);
-      if (hostWindow === null) {
-        return { ok: false, reason: "no-view" };
-      }
-      const parsed =
-        patcherDesktopBrowserInteractRequestSchema.safeParse(payload);
-      if (!parsed.success) {
-        return {
-          ok: false,
-          reason: "failed",
-          message: "That is not an interaction this browser understands.",
-        };
-      }
-      try {
-        return await manager.interact({ hostWindow, request: parsed.data });
-      } catch {
-        return { ok: false, reason: "failed" };
-      }
-    },
-  );
+  for (const [channel, schema] of [
+    [
+      PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
+      patcherDesktopBrowserInteractRequestSchema,
+    ],
+    [
+      PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL,
+      browserResourceRequestSchema,
+    ],
+  ] as const) {
+    ipcMain.handle(
+      channel,
+      async (
+        event,
+        payload: unknown,
+      ): Promise<PatcherDesktopBrowserInteractResult> => {
+        const hostWindow = BrowserWindow.fromWebContents(event.sender);
+        if (hostWindow === null) {
+          return { ok: false, reason: "no-view" };
+        }
+        const parsed = schema.safeParse(payload);
+        if (!parsed.success) {
+          return {
+            ok: false,
+            reason: "failed",
+            message: "That is not an interaction this browser understands.",
+          };
+        }
+        try {
+          return await manager.interact({ hostWindow, request: parsed.data });
+        } catch {
+          return { ok: false, reason: "failed" };
+        }
+      },
+    );
+  }
 
   // Looking at a page. Same discipline as the interact channel: a malformed
   // payload is the request's fault, not the tab's.

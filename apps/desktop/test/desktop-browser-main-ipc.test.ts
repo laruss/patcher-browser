@@ -23,6 +23,8 @@ import {
   PATCHER_DESKTOP_BROWSER_ATTACH_CHANNEL,
   PATCHER_DESKTOP_BROWSER_CAPTURE_FULL_PAGE_CHANNEL,
   PATCHER_DESKTOP_BROWSER_DETACH_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL,
+  PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
   PATCHER_DESKTOP_BROWSER_FIND_CHANNEL,
   PATCHER_DESKTOP_BROWSER_END_AUTOMATION_CHANNEL,
   PATCHER_DESKTOP_BROWSER_GO_BACK_CHANNEL,
@@ -586,6 +588,38 @@ function oversizedBrowserUrl(): string {
 }
 
 describe("registerDesktopBrowserIpc", () => {
+  it("accepts a download ref only on its own channel and never accepts a path", async () => {
+    const manager = new RecordingDesktopBrowserViewManager();
+    registerDesktopBrowserIpc(manager);
+    const { sender } = createTrustedRenderer("main-window");
+    const channel = PATCHER_DESKTOP_BROWSER_DOWNLOAD_RESOURCE_CHANNEL;
+    const payload = {
+      tabId: "browser:a",
+      generation: 3,
+      interaction: { action: "download", ref: "e4" },
+    };
+    await invokeBrowserIpc({
+      sender,
+      channel: PATCHER_DESKTOP_BROWSER_INTERACT_CHANNEL,
+      payload,
+    });
+    await invokeBrowserIpc({
+      sender,
+      channel,
+      payload: { ...payload, savePath: "/tmp/file" },
+    });
+    await invokeBrowserIpc({
+      sender: createUntrustedSender(),
+      channel,
+      payload,
+    });
+    expect(manager.interactCalls).toHaveLength(0);
+    await invokeBrowserIpc({ sender, channel, payload });
+    expect(manager.interactCalls.map((call) => call.request)).toEqual([
+      payload,
+    ]);
+  });
+
   it("dispatches valid browser commands only from BrowserWindow-owned senders", () => {
     const manager = new RecordingDesktopBrowserViewManager();
     registerDesktopBrowserIpc(manager);
