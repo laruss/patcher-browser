@@ -447,6 +447,21 @@ describe("BrowserSurfaceChrome", () => {
     ).toBe(false);
   });
 
+  it("floats suggestions on a new tab even without native overlay support", async () => {
+    const { input, onPageOverlayChange } = renderChrome("");
+    await typeQuery(input, "docs");
+    const list = screen.getByRole("listbox");
+    expect(list.classList.contains("absolute")).toBe(true);
+    expect(onPageOverlayChange).not.toHaveBeenCalledWith(true);
+  });
+
+  it("keeps suggestions visible above a loaded page on older shells", async () => {
+    const { input } = renderChrome();
+    await typeQuery(input, "docs");
+    const list = screen.getByRole("listbox");
+    expect(list.classList.contains("absolute")).toBe(false);
+  });
+
   it("closes the list and restores the URL on Escape", async () => {
     const { input } = renderChrome();
 

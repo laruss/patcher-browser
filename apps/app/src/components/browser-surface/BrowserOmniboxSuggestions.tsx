@@ -7,6 +7,7 @@ import {
 } from "@/lib/omnibox";
 
 export interface BrowserOmniboxSuggestionsProps {
+  floating: boolean;
   /**
    * `-1` means no row is selected, so Enter runs the default action. Only the
    * keyboard moves it: see the hover note on the rows below.
@@ -44,6 +45,7 @@ const SUGGESTION_KIND_PRESENTATION: Record<
 };
 
 export function BrowserOmniboxSuggestions({
+  floating,
   highlightedIndex,
   listboxId,
   onSelect,
@@ -52,14 +54,10 @@ export function BrowserOmniboxSuggestions({
 }: BrowserOmniboxSuggestionsProps) {
   return (
     <ul
-      // Part of the chrome's own layout rather than an overlay: a native
-      // `WebContentsView` composites above the DOM, so anything drawn over the
-      // page area would be invisible in the desktop app. See
-      // docs/architecture/browser-surface.md.
-      // Its width comes from the column it sits in — the address bar's — rather
-      // than from the chrome, because a list spanning the window over a 400px
-      // input reads as a different control than the one being typed into.
-      className="max-h-[45vh] shrink-0 overflow-y-auto rounded-md border border-border bg-sidebar p-1"
+      className={cn(
+        "max-h-[45vh] shrink-0 overflow-y-auto rounded-md border border-border bg-sidebar p-1",
+        floating && "absolute inset-x-0 top-full z-50 mt-1 shadow-md",
+      )}
       id={listboxId}
       role="listbox"
       aria-label="Address and search suggestions"
@@ -79,12 +77,8 @@ export function BrowserOmniboxSuggestions({
               onMouseDown={(event) => {
                 event.preventDefault();
               }}
-              // Deliberately no hover -> selection. The list opens in the
-              // layout, directly under the input and over whatever the pointer
-              // was resting on, so a row can arrive beneath a stationary cursor
-              // — and selecting it would silently change what Enter does. The
-              // pointer commits by clicking; the keyboard is what moves the
-              // selection. `hover:` below still shows what a click would hit.
+              // A row can appear beneath a stationary pointer. Only a click
+              // should commit it, so hovering never changes what Enter does.
               onClick={() => {
                 onSelect(suggestion);
               }}

@@ -222,8 +222,17 @@ const sidebarOpenAtom = atomWithStorage<boolean>(
   sidebarOpenStorage,
   { getOnInit: true },
 );
+// Entering a thread opens its panel automatically. Keep that separate from
+// the user's choice to show the sidebar while browsing.
+const browserSidebarOpenAtom = atomWithStorage<boolean>(
+  "patcher.browserSurface.sidebar.open",
+  false,
+  sidebarOpenStorage,
+  { getOnInit: true },
+);
 
 interface SidebarStateBridgeProps {
+  browsing: boolean;
   className?: string;
   providerRef: Ref<HTMLDivElement>;
   style: CSSProperties;
@@ -255,7 +264,10 @@ type SidebarProviderStyle = CSSProperties & {
  * nothing: an agent screen would paint into a closed drawer and the route would
  * look like it had done nothing at all.
  */
-function SidebarRouteOpener({ opensForRoute }: { opensForRoute: boolean }) {
+function SidebarRouteOpener({
+  browsing,
+  opensForRoute,
+}: Pick<SidebarStateBridgeProps, "browsing" | "opensForRoute">) {
   const { isCompactViewport, setOpen, setOpenMobile, toggleSidebar } =
     useSidebar();
   useAppCommandHandler("sidebar.toggle", () => {
@@ -276,15 +288,15 @@ function SidebarRouteOpener({ opensForRoute }: { opensForRoute: boolean }) {
   // the second trigger, narrowing a window while reading a thread would put the
   // thread behind the browser with no sign of where it went.
   useEffect(() => {
-    if (opensForRoute && isCompactViewport) {
-      setOpenMobile(true);
+    if (isCompactViewport && (opensForRoute || browsing)) {
+      setOpenMobile(opensForRoute);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- entering the route, or the drawer becoming the panel, is the trigger
-  }, [opensForRoute, isCompactViewport]);
+  }, [browsing, opensForRoute, isCompactViewport, setOpenMobile]);
   return null;
 }
 
 function SidebarStateBridge({
+  browsing,
   className,
   providerRef,
   style,
@@ -292,7 +304,9 @@ function SidebarStateBridge({
   lockedOpen,
   children,
 }: SidebarStateBridgeProps) {
-  const [open, setOpen] = useAtom(sidebarOpenAtom);
+  const [open, setOpen] = useAtom(
+    browsing ? browserSidebarOpenAtom : sidebarOpenAtom,
+  );
   const handleOpenChange = useCallback<SidebarOpenChangeHandler>(
     (nextOpen) => {
       if (lockedOpen) return;
@@ -310,7 +324,7 @@ function SidebarStateBridge({
       open={lockedOpen || open}
       onOpenChange={handleOpenChange}
     >
-      <SidebarRouteOpener opensForRoute={opensForRoute} />
+      <SidebarRouteOpener browsing={browsing} opensForRoute={opensForRoute} />
       {children}
     </SidebarProvider>
   );
@@ -1089,6 +1103,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             <ThreadActionsProvider>
               <IframeDragGuardOverlay active={isSidebarResizing} />
               <SidebarStateBridge
+                browsing={hostsBrowserSurface && isBrowserSurfaceView}
                 providerRef={providerRef}
                 style={sidebarProviderStyle}
                 opensForRoute={isAgentPanelRoute}

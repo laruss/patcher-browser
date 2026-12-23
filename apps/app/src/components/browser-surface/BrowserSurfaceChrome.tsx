@@ -220,12 +220,17 @@ export function BrowserSurfaceChrome({
     }
   }, [acknowledgeDownloads, isDownloadsOpen]);
 
-  // React cannot draw over a live page — the native view composites above the
-  // DOM — so the page is frozen to a bitmap and hidden while either panel in
-  // this row is open. That is also what makes the whole window DOM again, so a
-  // click on the page area can close them. Reported rather than done here, for
-  // the reason on `onPageOverlayChange`.
-  const needsPageOverlay = isDownloadsOpen || isSiteInfoOpen;
+  const suggestions = omnibox.suggestions;
+  const suggestionsOpen = isEditing && suggestions.length > 0;
+  const hasPage = url.length > 0;
+  // Older shells cannot hide a live WebContentsView behind the list. On a
+  // new tab there is no native page in the way, even on those shells.
+  const canFloatSuggestions =
+    !hasPage || desktopBrowser?.setOverlay !== undefined;
+  const needsPageOverlay =
+    isDownloadsOpen ||
+    isSiteInfoOpen ||
+    (suggestionsOpen && hasPage && canFloatSuggestions);
   useEffect(() => {
     onPageOverlayChange(needsPageOverlay);
     return () => {
@@ -271,7 +276,6 @@ export function BrowserSurfaceChrome({
   // briefly describing the page the user just left.
   const navigationState = pushedState?.tabId === tabId ? pushedState : null;
 
-  const suggestions = omnibox.suggestions;
   const highlightedIndex =
     highlight.query === omnibox.query ? highlight.index : -1;
   const highlightedSuggestion: OmniboxSuggestion | null =
@@ -433,7 +437,6 @@ export function BrowserSurfaceChrome({
   // tab: `focusAddress` changes with every pushed URL, and refocusing on those
   // would take focus back from a user who had already moved on.
   const autoFocusedTabRef = useRef<string | null>(null);
-  const hasPage = url.length > 0;
   useEffect(() => {
     if (hasPage) {
       autoFocusedTabRef.current = null;
@@ -455,7 +458,6 @@ export function BrowserSurfaceChrome({
     certificateTrustedByUser,
     url,
   });
-  const isOpen = isEditing && suggestions.length > 0;
 
   return (
     <div
@@ -470,9 +472,6 @@ export function BrowserSurfaceChrome({
         }
       }}
     >
-      {/* `items-start` rather than centred, and no fixed height: the address
-          column below grows when the suggestion list opens, and everything
-          beside it stays aligned to the pill's own row. */}
       <div
         className={cn(
           "flex items-start gap-1 px-2 py-1.5",
@@ -512,7 +511,7 @@ export function BrowserSurfaceChrome({
             desktopBrowser.reload(tabId);
           }}
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="relative flex min-w-0 flex-1 flex-col gap-1">
           <form onSubmit={handleSubmit}>
             <div className="flex h-8 items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3">
               <BrowserSiteInfo
@@ -565,8 +564,6 @@ export function BrowserSurfaceChrome({
                     setDraft(url);
                     setIsEditing(true);
                   }
-                  // Both take the same strip of layout under the toolbar, so the
-                  // one the user just reached for wins.
                   setIsDownloadsOpen(false);
                 }}
                 onBlur={handleBlur}
@@ -579,7 +576,7 @@ export function BrowserSurfaceChrome({
                     : "Address and search bar"
                 }
                 aria-keyshortcuts={locationShortcut?.ariaKeyshortcuts}
-                aria-expanded={isOpen}
+                aria-expanded={suggestionsOpen}
                 aria-controls={OMNIBOX_LISTBOX_ID}
                 aria-activedescendant={
                   highlightedIndex < 0
@@ -594,13 +591,9 @@ export function BrowserSurfaceChrome({
               {bookmarks.star}
             </div>
           </form>
-          {/* Inside the address column, so the list is exactly the width of the
-              input it belongs to. Still in the layout flow rather than an
-              overlay: a native `WebContentsView` composites above the DOM, so
-              anything drawn over the page area would be invisible in the
-              desktop app. See docs/architecture/browser-surface.md. */}
-          {isOpen ? (
+          {suggestionsOpen ? (
             <BrowserOmniboxSuggestions
+              floating={canFloatSuggestions}
               highlightedIndex={highlightedIndex}
               listboxId={OMNIBOX_LISTBOX_ID}
               onSelect={(suggestion) => {

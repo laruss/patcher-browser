@@ -312,6 +312,32 @@ describe("bookmarks and tab search", () => {
 });
 
 describe("BrowserSurfaceView: one owner of the page freeze", () => {
+  it("floats address suggestions over the bookmarks bar and releases the page on Escape", async () => {
+    seedTwoLoadedTabs();
+    const { setOverlay } = renderSurface();
+    const bar = await screen.findByRole("toolbar", { name: "Bookmarks bar" });
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "example" } });
+
+    const list = await screen.findByRole("listbox");
+    expect(list.classList.contains("absolute")).toBe(true);
+    expect(screen.getByRole("toolbar", { name: "Bookmarks bar" })).toBe(bar);
+    await waitFor(() => {
+      expect(setOverlay).toHaveBeenLastCalledWith({
+        tabId: ACTIVE_TAB_ID,
+        active: true,
+      });
+    });
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(setOverlay).toHaveBeenLastCalledWith({
+      tabId: ACTIVE_TAB_ID,
+      active: false,
+    });
+  });
+
   // The page is a native view that composites above the DOM, so anything the
   // surface draws over it needs the page frozen to a bitmap and hidden — and
   // there is one page, so there can be one caller. With two, the switcher's
