@@ -362,6 +362,36 @@ describe("DesktopBrowserViewManager dialogs", () => {
     ]);
   });
 
+  it("replays a pending dialog on reattach only until it is answered", async () => {
+    const { hostWindow, manager, view, webContents } =
+      await attachTabWithDialogs();
+    const tabId = "browser:a";
+    const reattach = () =>
+      attachBrowserTab({
+        manager,
+        hostWindow,
+        tabId,
+        url: "https://example.com/",
+      });
+    const dialog = { type: "confirm", message: "Continue?", defaultPrompt: "" };
+    manager.setVisible({ hostWindow, request: { tabId, visible: false } });
+    openDialog(webContents, dialog);
+    reattach();
+    expect(view.visible).toBe(false);
+    expect(dialogPushesOf(hostWindow)).toEqual([
+      { tabId, dialog },
+      { tabId, dialog },
+    ]);
+    await manager.respondToDialog({
+      hostWindow,
+      request: { tabId, accept: true },
+    });
+    reattach();
+    expect(view.visible).toBe(true);
+    expect(dialogPushesOf(hostWindow)).toHaveLength(3);
+    expect(dialogPushesOf(hostWindow).at(-1)).toEqual({ tabId, dialog: null });
+  });
+
   it("answers the page and brings the view back", async () => {
     const { hostWindow, manager, view, webContents } =
       await attachTabWithDialogs();
