@@ -332,8 +332,38 @@ describe("AppLayout agent panel routing", () => {
 
   afterEach(() => {
     cleanup();
+    window.localStorage.removeItem("patcher.browserSurface.sidebar.open");
     desktopState.browserAvailable = false;
     vi.clearAllMocks();
+  });
+
+  it("starts the browser sidebar closed and remembers an explicit toggle independently of threads", () => {
+    renderRoute("/threads/th_1");
+    fireEvent.click(screen.getByRole("link", { name: "Threads" }));
+    const toggle = screen.getByRole("button", { name: /^Show sidebar/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(
+      window.localStorage.getItem("patcher.browserSurface.sidebar.open"),
+    ).toBe("true");
+    cleanup();
+    renderRoute("/browser");
+    expect(
+      screen
+        .getByRole("button", { name: /^Hide sidebar/ })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("closes the narrow thread drawer on entering the browser", () => {
+    viewportState.compact = true;
+    renderRoute("/");
+    fireEvent.click(screen.getByRole("link", { name: "Threads" }));
+    expect(
+      screen
+        .getByRole("button", { name: /^Show sidebar/ })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
   });
 
   it("paints the New thread route in the side panel, not the main area", async () => {

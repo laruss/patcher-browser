@@ -143,7 +143,7 @@ the browser call out on every keystroke — a network and privacy decision, not 
 omnibox one. The provider interface means adding it later is a new file, not an
 edit to an existing one.
 
-## Where the chrome lives, and why the list is not an overlay
+## Where the chrome lives and how suggestions overlay the page
 
 The surface renders its own chrome and turns off the one inside
 `BrowserTabContent` (`showChrome={false}`, defaulting to true so the thread panel
@@ -151,22 +151,13 @@ is untouched). Navigation state is read from the native view's own event stream 
 the chrome component, so a navigation re-renders the strip alone and not the deck
 below it.
 
-The suggestion list is **part of the chrome's layout**, not an overlay over the
-page. A native `WebContentsView` composites above the DOM, so anything drawn over
-the page area is invisible in the desktop app — the same constraint that forces
-the dimming-modal workaround and the resize snapshots (see
-[browser-surface.md](browser-surface.md)). Taking layout space means the page
-shrinks while the list is open and the bounds sync follows it, which is correct
-by construction and needs no main-process change. Drawing the list over the page
-requires a native overlay view above the page view; that is a later main-process
-step, not a Milestone B one.
-
-Its **width** comes from the address bar rather than from the chrome: the list is
-a sibling of the input's `<form>` inside the same flex column, so it cannot be
-wider than the control being typed into. It began as a sibling of the whole
-toolbar row, which made a window-wide list hang under a much narrower input — two
-controls, visually. Sharing the column makes the alignment structural, with
-nothing measured and no magic insets to keep in step with the toolbar's buttons.
+The suggestion list is positioned absolutely below the address form, matching
+its width. It covers the bookmarks bar and the top of the page without moving
+either. When a native page is loaded, the surface uses its shared
+[`setOverlay` mechanism](browser-surface.md#drawing-over-a-page-is-possible-and-costs-a-frozen-page)
+to keep suggestions visible and clickable above the page. On a new tab the list
+can float directly. Older shells without `setOverlay` keep the list in the
+layout while a native page is loaded.
 
 `Cmd+L` reaches the surface because the surface root carries `data-app-browser`
 (the browser command context), and because `BrowserTabContent`'s handler now
@@ -287,5 +278,4 @@ plugin-facing control rather than a contribution point — see
 The omnibox remains the first browser contribution point; `browser.omnibox.actions`
 and the rest of plan §7 follow the same shape. The plan's §13
 target layout (a dedicated browser window rather than a route inside the agent
-app) and drawing the suggestion list over the page both need main-process work,
-which is where the next browser-shell step goes.
+app) needs main-process work.

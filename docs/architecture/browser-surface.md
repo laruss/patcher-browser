@@ -1770,19 +1770,13 @@ it ([browser-downloads.md](browser-downloads.md)). It buys two things: a panel
 that floats over the page, and clicks that land on the DOM everywhere, which is
 what makes close-on-outside-click possible at all.
 
-It costs a still page for as long as the overlay is up. So the rule is not "in
-layout or nothing", it is:
-
-- **Taking layout space** suits something tied to typing, where the page is not
-  what the user is looking at and freezing it for the length of a search would
-  be worse. The omnibox suggestion list stays as it is.
-- **Freezing and overlaying** suits a transient panel opened and closed in
-  seconds, where shoving the page down would read as a bug.
+The omnibox uses the same overlay while suggestions are visible over a loaded
+page. This keeps the bookmarks bar and page bounds fixed as the list changes
+height. The page shows a still image until the last overlay closes.
 
 ## Next
 
 Milestone B is done: the reused address bar is replaced by the surface's own
 omnibox chrome (`showChrome={false}` on the deck), and the per-scope navigation
 history this surface records is one of its providers. See
-[omnibox.md](omnibox.md) — including why the suggestion list takes layout space
-instead of overlaying the page.
+[omnibox.md](omnibox.md) for the suggestion list and its providers.
