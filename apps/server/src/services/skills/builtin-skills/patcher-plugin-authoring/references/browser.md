@@ -812,7 +812,9 @@ if (!patcher.browser.getStatus().connected) {
 ```
 
 `act` covers `click`, `hover`, `drag`, `fill`, `type`, `press`, `select`,
-`check`, `upload` and `resize`. It **waits for the element to be actionable**
+`check`, `upload`, `download` and `resize`. A download takes a link or image ref
+and returns `download.savePath` and `download.state` (`started` or `completed`).
+For pointer actions it **waits for the element to be actionable**
 (attached, visible, settled, enabled, not covered) before doing anything, so
 never sleep before calling it; failure to get there is `not_actionable` with the
 reason in the message. `check` and `select` state the end result rather than the

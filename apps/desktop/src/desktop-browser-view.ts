@@ -79,7 +79,7 @@ import {
   type PatcherDesktopBrowserSnapshotInRequest,
   type PatcherDesktopBrowserRecordResult,
   type PatcherDesktopBrowserRouteState,
-  type PatcherDesktopBrowserInteractRequest,
+  type BrowserResourceResult,
   type PatcherDesktopBrowserInteractResult,
   type PatcherDesktopBrowserNetworkEntry,
   type PatcherDesktopBrowserObservation,
@@ -154,7 +154,12 @@ import {
   performInteraction,
   performPointerControl,
   type MousePoint,
+  type InteractionArgs,
 } from "./desktop-browser-interact.js";
+import {
+  downloadResource,
+  reportResourceDownload,
+} from "./desktop-browser-resource.js";
 import {
   InteractionDeadline,
   InteractionRefusal,
@@ -891,8 +896,8 @@ export interface DesktopBrowserViewManager extends ReturnType<
    * element to be actionable first. Never rejects.
    */
   interact(
-    args: HostScopedRequestArgs<PatcherDesktopBrowserInteractRequest>,
-  ): Promise<PatcherDesktopBrowserInteractResult>;
+    args: HostScopedRequestArgs<InteractionArgs["request"]>,
+  ): Promise<PatcherDesktopBrowserInteractResult | BrowserResourceResult>;
   /**
    * Look at a tab — screenshot, PDF, console log, network log — without
    * attaching the browser debugger to it. Never rejects.
@@ -2238,16 +2243,6 @@ export function createDesktopBrowserViewManager(
     }
   }
 
-  function sendDownload(
-    entry: BrowserViewEntry,
-    download: Omit<PatcherDesktopBrowserDownload, "tabId">,
-  ): void {
-    send(entry.hostWindow, PATCHER_DESKTOP_BROWSER_DOWNLOAD_CHANNEL, {
-      ...download,
-      tabId: entry.tabId,
-    });
-  }
-
   function isHostResizing(hostWindow: DesktopBrowserHostWindow): boolean {
     return resizingHostIds.has(hostWindow.webContents.id);
   }
@@ -2331,12 +2326,8 @@ export function createDesktopBrowserViewManager(
     browserSession.setPermissionCheckHandler((_wc, permission) =>
       isAllowedBrowserPermission(permission),
     );
-    // A download is written straight to the user's downloads folder under a
-    // name the shell chose, and the renderer is told so it can say so. It is
-    // never asked where to put it: the save dialog Electron shows by default is
-    // owned by the app window, so a page could block the whole workspace with
-    // it, and an automation-driven download would wait on a modal nobody is
-    // there to answer.
+    // Pick the path here so a native save dialog cannot block the workspace
+    // or leave a browser command waiting for human input.
     browserSession.on("will-download", (event, item, webContents) => {
       const entry = entriesByWebContentsId.get(webContents.id) ?? null;
       if (entry === null) {
@@ -2347,17 +2338,33 @@ export function createDesktopBrowserViewManager(
         return;
       }
       const filename = sanitizeDownloadFilename(item.getFilename());
+      const initialUrl = item.getURLChain()[0] ?? item.getURL();
       const id = `download-${(downloadSequence += 1)}`;
       const now = Date.now();
       // Truncated rather than rejected: these two are carried for a plugin's
       // benefit, and a payload the preload's schema drops would cost the user
       // the message about their own download.
       const source = {
+        id,
+        filename,
+        tabId: entry.tabId,
         url: truncate(item.getURL(), PATCHER_DESKTOP_BROWSER_MAX_URL_LENGTH),
         mimeType: truncate(
           item.getMimeType(),
           PATCHER_DESKTOP_BROWSER_MAX_MIME_TYPE_LENGTH,
         ),
+      };
+      const report = (
+        state: PatcherDesktopBrowserDownload["state"],
+        savePath: string | null,
+      ) => {
+        const download = { ...source, savePath, state };
+        reportResourceDownload(webContents, download, initialUrl);
+        send(
+          entry.hostWindow,
+          PATCHER_DESKTOP_BROWSER_DOWNLOAD_CHANNEL,
+          download,
+        );
       };
       const decision = evaluatePopupRate({
         timestamps: entry.downloadTimestamps,
@@ -2368,13 +2375,7 @@ export function createDesktopBrowserViewManager(
       entry.downloadTimestamps = decision.timestamps;
       if (!decision.allowed) {
         event.preventDefault();
-        sendDownload(entry, {
-          ...source,
-          id,
-          filename,
-          savePath: null,
-          state: "refused",
-        });
+        report("refused", null);
         return;
       }
       const savePath = resolveUniqueDownloadPath({
@@ -2387,26 +2388,9 @@ export function createDesktopBrowserViewManager(
       // Setting the path is what suppresses that dialog, and it only counts
       // inside this handler — Electron reads `savePath` as the event returns.
       item.setSavePath(savePath);
-      sendDownload(entry, {
-        ...source,
-        id,
-        filename,
-        savePath,
-        state: "started",
-      });
+      report("started", savePath);
       item.once("done", (_doneEvent, state) => {
-        sendDownload(entry, {
-          ...source,
-          id,
-          filename,
-          savePath,
-          state:
-            state === "completed"
-              ? "completed"
-              : state === "cancelled"
-                ? "cancelled"
-                : "interrupted",
-        });
+        report(state, savePath);
       });
     });
     // Network firewall: untrusted pages must not invisibly reach Patcher's loopback
@@ -4548,7 +4532,8 @@ export function createDesktopBrowserViewManager(
           session.enableDomain("DOM"),
           "while preparing to inspect the page",
         );
-        await performInteraction({
+        const download = await performInteraction({
+          download: (url) => downloadResource(entry.view.webContents, url),
           session,
           resolveTarget: (ref) =>
             resolveInteractionTarget(
@@ -4562,6 +4547,12 @@ export function createDesktopBrowserViewManager(
           deadline,
           dialogOpen: () => entry.pendingDialog !== null,
         });
+        return {
+          ok: true,
+          tabId: request.tabId,
+          ...entryPageIdentity(entry),
+          ...(download ? { download } : {}),
+        };
       } catch (error) {
         if (error instanceof InteractionRefusal) {
           return { ok: false, reason: error.reason, message: error.message };
@@ -4579,14 +4570,6 @@ export function createDesktopBrowserViewManager(
       } finally {
         releaseRendering();
       }
-
-      // A click that navigated has already changed these; reporting them saves
-      // the caller a round trip it would otherwise race.
-      return {
-        ok: true,
-        tabId: request.tabId,
-        ...entryPageIdentity(entry),
-      };
     },
     async observe({ hostWindow, request }) {
       const entry = entries.get(browserViewKey(hostWindow, request.tabId));

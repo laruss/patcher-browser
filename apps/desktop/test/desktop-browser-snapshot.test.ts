@@ -29,6 +29,20 @@ function name(value: string) {
 }
 
 describe("buildBrowserSnapshot", () => {
+  it("gives a standalone image a ref for saving the original", () => {
+    const snapshot = buildBrowserSnapshot({
+      nodes: [
+        node("1", {
+          role: role("image"),
+          name: name("Photo"),
+          backendDOMNodeId: 7,
+        }),
+      ],
+    });
+    expect(snapshot.text).toContain('image "Photo" [ref=e1]');
+    expect(snapshot.refs).toEqual([{ ref: "e1", backendNodeId: 7 }]);
+  });
+
   it("renders the tree in the shape agents already read", () => {
     const snapshot = buildBrowserSnapshot({
       nodes: [

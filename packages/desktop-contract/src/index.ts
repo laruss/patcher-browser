@@ -1,5 +1,6 @@
 export * from "./credentials.js";
 export * from "./browser.js";
+export * from "./browser-resource.js";
 export * from "./info.js";
 export * from "./secret-storage.js";
 export * from "./version-feed.js";

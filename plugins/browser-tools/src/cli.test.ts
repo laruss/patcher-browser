@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
   pluginPermissionsFromManifest,
@@ -474,6 +474,43 @@ describe("patcher browser CLI interaction", () => {
     });
   });
 
+  it("forwards the download ref including its generation and tab", async () => {
+    const host = createHost();
+    const result = await host.harness.runCli([
+      "download",
+      "e1@2",
+      "--tab",
+      "tab-1",
+      "--json",
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(host.harness.inspection.browserCalls).toContainEqual({
+      type: "page.act",
+      args: expect.objectContaining({
+        tabId: "tab-1",
+        action: { action: "download", ref: "e1@2" },
+      }),
+    });
+  });
+
+  it("prints the real destination and distinguishes ongoing downloads", async () => {
+    const host = createHost();
+    const download = {
+      state: "started",
+      savePath: "/Downloads/file (1).csv",
+    } as const;
+    vi.spyOn(host.patcher.browser.page, "act").mockResolvedValue({
+      tabId: "tab-1",
+      url: "https://example.com",
+      title: null,
+      download,
+    });
+    const text = await host.harness.runCli(["download", "e1"]);
+    expect(text.stdout).toBe(`started\t${download.savePath}\n`);
+    const json = await host.harness.runCli(["download", "e1", "--json"]);
+    expect(JSON.parse(json.stdout ?? "{}")).toMatchObject({ download });
+  });
+
   it("takes the rest of the line as values or paths", async () => {
     const host = interactionHost();
 
@@ -560,6 +597,8 @@ describe("patcher browser CLI interaction", () => {
       ["drag", "e1"],
       ["select", "e1"],
       ["upload", "e1"],
+      ["download"],
+      ["download", "e1", "extra"],
       ["press"],
       ["resize", "wide"],
     ]) {

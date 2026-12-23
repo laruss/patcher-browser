@@ -52,12 +52,13 @@ export interface AxNode {
  * list is what keeps a `<div tabindex=0>` wrapper from taking a ref that belongs
  * to the control inside it, and what makes the set reviewable.
  */
-const INTERACTIVE_ROLES = new Set([
+const ADDRESSABLE_ROLES = new Set([
   "button",
   "checkbox",
   "colorwell",
   "combobox",
   "disclosuretriangle",
+  "image",
   "link",
   "listbox",
   "menuitem",
@@ -100,7 +101,7 @@ function propertyMap(node: AxNode): Map<string, unknown> {
   return properties;
 }
 
-function isInteractive(
+function isAddressable(
   role: string,
   properties: Map<string, unknown>,
 ): boolean {
@@ -109,7 +110,7 @@ function isInteractive(
     // addressable, because acting on it can only fail.
     return false;
   }
-  return INTERACTIVE_ROLES.has(role) || properties.get("focusable") === true;
+  return ADDRESSABLE_ROLES.has(role) || properties.get("focusable") === true;
 }
 
 /**
@@ -293,7 +294,7 @@ export function buildBrowserSnapshot(
       }
       if (
         typeof node.backendDOMNodeId === "number" &&
-        isInteractive(role, properties)
+        isAddressable(role, properties)
       ) {
         const ref = `e${nextRef}`;
         nextRef += 1;

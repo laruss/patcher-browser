@@ -38,14 +38,7 @@ import {
  * `patcher browser …` — the same `patcher.browser` API the agent tools use, from a
  * terminal.
  *
- * It exists because the agent path is only observable by running an agent: the
- * tools are served to a provider session inside a thread, so a broken bridge
- * shows up as a model saying something odd, minutes later. This drives the whole
- * chain — server → hub → WebSocket → app → executor → Electron — in one command,
- * which makes it the fast way to tell a broken bridge from a broken tool.
- *
- * Plugin CLI commands run in the server process, exactly where the agent tools'
- * handlers run, so what this exercises is genuinely the same path.
+ * Both run in the server and drive the same bridge through to Electron.
  */
 
 /**
@@ -288,7 +281,18 @@ const BROWSER_CLI_COMMANDS: readonly BrowserCliCommand[] = [
     usage: "patcher browser upload <ref> <path>... [--tab <tab-id>]",
     options: [...ACT],
     details: [
-      "Paths are on the machine running the desktop app, which on a remote server is not this one.",
+      "Use absolute paths on the desktop machine. Submit the form separately if needed.",
+    ],
+  },
+  {
+    name: "download",
+    summary: "Save a link or image in the desktop browser's Downloads folder",
+    usage:
+      "patcher browser download <ref> [--tab <tab-id>] [--generation <n>] [--json]",
+    options: ["--tab", "--generation", "--json"],
+    details: [
+      "Use a link or image ref from snapshot. The browser downloads the HTTP(S) resource using the tab's session.",
+      "Prints the state and path. A started download is still in progress. For export buttons, use click.",
     ],
   },
   {
@@ -1115,6 +1119,8 @@ function renderPageState(state: PluginBrowserPageState, json: boolean): string {
   if (json) {
     return `${JSON.stringify(state, null, 2)}\n`;
   }
+  if (state.download)
+    return `${state.download.state}\t${state.download.savePath}\n`;
   return `${state.url}\t${state.title ?? ""}\n`;
 }
 
@@ -1465,6 +1471,7 @@ Acting (refs come from snapshot)
   select <ref> <value>...    Choose options in a dropdown
   check <ref> | uncheck <ref>
   upload <ref> <path>...     Hand a file input local files
+  download <ref>             Save a link or image to Downloads
   resize <width> <height>    Emulated viewport; "resize reset" restores it
   scroll [<ref>] [--page | --top | --bottom | --by <px>]
                              Default one viewport down; reports where it ended up
@@ -1663,7 +1670,7 @@ export function registerBrowserToolsCli(patcher: PatcherPluginApi): void {
           { action, tabId, generation: parsed.generation },
           options,
         );
-        const busy = await settle();
+        const busy = action.action === "download" ? undefined : await settle();
         return {
           exitCode: 0,
           stdout: renderPageState(state, parsed.json),
@@ -2007,6 +2014,7 @@ export function registerBrowserToolsCli(patcher: PatcherPluginApi): void {
           }
 
           case "click":
+          case "download":
           case "hover":
           case "check":
           case "uncheck": {
@@ -2014,8 +2022,11 @@ export function registerBrowserToolsCli(patcher: PatcherPluginApi): void {
             if (ref === null) {
               return { exitCode: 2, stderr: "A ref is required.\n" };
             }
-            if (command === "hover") {
-              return await act({ action: "hover", ref });
+            if (command === "download" && rest.length !== 1) {
+              return { exitCode: 2, stderr: "Download takes one ref.\n" };
+            }
+            if (command === "hover" || command === "download") {
+              return await act({ action: command, ref });
             }
             if (command === "click") {
               return await act({

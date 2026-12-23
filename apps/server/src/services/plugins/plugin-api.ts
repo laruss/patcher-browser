@@ -1678,10 +1678,8 @@ export function createPluginApi(
   /**
    * Apply the SDK's defaults, then validate against the wire schema itself.
    *
-   * Re-parsing here rather than hand-checking each field keeps the two from
-   * drifting: the app parses the same schema, so anything this accepts is
-   * something the app will accept, and a plugin's mistake surfaces as that
-   * plugin's error instead of as a refusal that travelled to the app and back.
+   * The app uses this schema too. Validate here so the plugin gets a useful
+   * error before dispatching the action to the desktop.
    */
   function normalizeBrowserAction(action: unknown): BrowserInteraction {
     if (typeof action !== "object" || action === null) {
@@ -2455,7 +2453,8 @@ export function createPluginApi(
           options,
           "interacted",
         );
-        return { tabId: value.tabId, url: value.url, title: value.title };
+        const { type: _type, ...state } = value;
+        return state;
       },
       async scroll(args, options) {
         const value = await callBrowser(

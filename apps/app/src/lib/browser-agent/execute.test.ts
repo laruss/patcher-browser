@@ -1001,6 +1001,49 @@ describe("executeBrowserCommand — interaction", () => {
     });
   });
 
+  it("sends a download only over the dedicated channel with the snapshot generation", async () => {
+    const { deps, calls } = createHarness({
+      state: { tabs: [tab("t")], activeTabId: "t" },
+      live: { t: liveState("t") },
+    });
+    const command = {
+      type: "page.interact",
+      tabId: null,
+      generation: null,
+      interaction: { action: "download", ref: "e3@7" },
+    } as const;
+    expectFailure(
+      await executeBrowserCommand(command, deps),
+      "unsupported_command",
+    );
+    expect(calls.interactions).toEqual([]);
+    const download = {
+      state: "completed",
+      savePath: "/Downloads/photo.png",
+    } as const;
+    deps.desktopBrowser!.downloadResource = async (request) => {
+      calls.interactions.push(request);
+      return {
+        ok: true,
+        tabId: "t",
+        url: "https://example.com/",
+        title: null,
+        download,
+      };
+    };
+    expect(await executeBrowserCommand(command, deps)).toMatchObject({
+      ok: true,
+      value: { type: "interacted", download },
+    });
+    expect(calls.interactions).toEqual([
+      {
+        tabId: "t",
+        generation: 7,
+        interaction: { action: "download", ref: "e3" },
+      },
+    ]);
+  });
+
   it("omits the generation entirely when the caller passed none", async () => {
     const harness = createHarness({
       state: { tabs: [tab("t")], activeTabId: "t" },

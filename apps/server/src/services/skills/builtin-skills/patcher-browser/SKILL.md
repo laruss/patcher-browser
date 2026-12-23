@@ -167,6 +167,26 @@ does not have one yet.
   in a browser someone is also working in; without it, your first navigation
   drags their window onto your page.
 
+## Uploading and downloading files
+
+Both actions require permission to interact with the tab. Use refs from
+`patcher browser snapshot` on that tab. For example, given a file input
+`e2@7` and a link or image `e3@7`, the commands are
+
+```bash
+patcher browser upload e2@7 "/absolute/path/to/photo.png"
+patcher browser download e3@7 --json
+```
+
+Use absolute paths on the desktop machine. Multiple paths work when the input
+accepts several files. Submit the form separately if needed. Snapshot again
+if the page changes.
+
+For an HTTP(S) link or image the browser saves the resource to its Downloads
+folder using the tab's session. Read `download.savePath` and `download.state`.
+`completed` means the file is ready. With `started`, check Downloads for
+completion before using the file. Use `click` for buttons that generate a file.
+
 ## A loaded page is not a ready page
 
 The single most expensive mistake here is reading a page once, finding nothing,

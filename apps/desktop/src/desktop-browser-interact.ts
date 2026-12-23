@@ -33,7 +33,8 @@ import {
   type PatcherDesktopBrowserControlOperation,
   type PatcherDesktopBrowserControlResult,
   type PatcherDesktopBrowserInteractRequest,
-  type PatcherDesktopBrowserInteraction,
+  type BrowserResourceRequest,
+  type BrowserDownloadReceipt,
 } from "@patcher/desktop-contract";
 import {
   callOnElement,
@@ -51,6 +52,7 @@ import {
   PATCHER_BROWSER_SELECT_OPTION_SCRIPT,
 } from "./desktop-browser-actions.js";
 import { formatBrowserEvalValue } from "./desktop-browser-control.js";
+import { RESOURCE_URL_SCRIPT } from "./desktop-browser-resource.js";
 import type { CdpSession } from "./desktop-browser-cdp.js";
 import {
   cdpBudget,
@@ -365,16 +367,23 @@ const ACTION_CEILING_MS = 60_000;
 export interface InteractionArgs {
   session: CdpSession;
   resolveTarget: ResolveInteractionTarget;
-  request: PatcherDesktopBrowserInteractRequest;
+  request: Omit<PatcherDesktopBrowserInteractRequest, "interaction"> & {
+    interaction:
+      | PatcherDesktopBrowserInteractRequest["interaction"]
+      | BrowserResourceRequest["interaction"];
+  };
+  download: (url: unknown) => Promise<BrowserDownloadReceipt>;
   /** Covers everything up to the first event that touches the page. */
   deadline: InteractionDeadline;
   /** Whether a JavaScript dialog is holding this tab, for a stall to name. */
   dialogOpen: () => boolean;
 }
 
-export async function performInteraction(args: InteractionArgs): Promise<void> {
+export async function performInteraction(
+  args: InteractionArgs,
+): Promise<BrowserDownloadReceipt | void> {
   const { session, resolveTarget, request, deadline } = args;
-  const interaction: PatcherDesktopBrowserInteraction = request.interaction;
+  const interaction = request.interaction;
   /**
    * The session this action's own sends go out on.
    *
@@ -441,6 +450,14 @@ export async function performInteraction(args: InteractionArgs): Promise<void> {
   const target = await resolveTarget(ref);
 
   switch (interaction.action) {
+    case "download": {
+      const url = await deadline.race(
+        callOnElement(session, target.objectId, RESOURCE_URL_SCRIPT),
+        "while finding the resource",
+      );
+      deadline.assertTimeToAct("starting the download");
+      return args.download(url);
+    }
     case "upload": {
       // No actionability wait: a styled upload control almost always hides the
       // real <input type=file>, so requiring it to be visible would refuse the
