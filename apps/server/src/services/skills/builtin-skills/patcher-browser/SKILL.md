@@ -1,6 +1,6 @@
 ---
 name: patcher-browser
-description: See and drive the browser inside Patcher — the page the user is looking at, their tabs, page text and selection, screenshots, clicks, typing and navigation. Use whenever you are asked whether you can see the user's page, browser, tab or site, what they are looking at, to read or screenshot a page, to click or type in one, or to open a URL for them. Works from inside a Patcher thread and from any other terminal on the machine; also covers the default case, where access is off and the user has to turn it on.
+description: Use the browser inside Patcher to inspect tabs, read pages, take screenshots, navigate, fill forms, upload local files or images, and download files or images from a site. Use when asked to see or operate a page in Patcher from a Patcher thread or an external agent, including when browser access is off.
 ---
 
 # The browser inside Patcher
@@ -71,7 +71,8 @@ Two failures are worth telling apart before you conclude anything:
   current selection; a structural snapshot of the page; a screenshot.
 - **Navigate** — open a URL, go back, forward, reload, and open, close or
   activate a tab.
-- **Act** — click, fill a field, press keys, answer a page dialog.
+- **Act** — click, fill fields, press keys, answer dialogs, upload files and
+  download links or images.
 
 Three prices, not one, and outside Patcher you hold the first, the first two, or
 all three — in that order, which is why they are listed in it. `status` says
@@ -156,7 +157,7 @@ does not have one yet.
 - **Always work** — listing tabs; opening, closing, activating, releasing one;
   and a tab's URL and title. These read renderer state rather than the page.
 - **Refuse with `tab_not_live`** — page text and selection, snapshot,
-  screenshot, click, fill, press, and back/forward/reload. Activating the tab
+  screenshot, click, fill, press, upload, download and back/forward/reload. Activating the tab
   first is what clears it.
 - **Opening a URL is the exception** — with no live view it stores the URL and
   loads it when that tab is next shown.
@@ -169,23 +170,30 @@ does not have one yet.
 
 ## Uploading and downloading files
 
-Both actions require permission to interact with the tab. Use refs from
-`patcher browser snapshot` on that tab. For example, given a file input
-`e2@7` and a link or image `e3@7`, the commands are
+Use a live tab you can interact with (`interact` or `full` for external agents).
+Get fresh refs with `patcher browser snapshot --tab "$tab"`. Use the file
+input's ref for uploads and a link or image ref for downloads. For example,
+given input `e2@7` and image `e3@7`, choose the command for the requested action.
 
 ```bash
-patcher browser upload e2@7 "/absolute/path/to/photo.png"
-patcher browser download e3@7 --json
+patcher browser upload e2@7 "/absolute/path/to/photo.png" --tab "$tab"
+patcher browser download e3@7 --tab "$tab" --json
 ```
 
-Use absolute paths on the desktop machine. Multiple paths work when the input
-accepts several files. Submit the form separately if needed. Snapshot again
-if the page changes.
+An upload exposes the selected files to the site immediately. Use only files
+the user intended for that site. Paths must be absolute on the machine running
+the desktop app. Pass several paths if the input accepts multiple files.
+Submit the form separately if needed. Snapshot again after a page change.
 
-For an HTTP(S) link or image the browser saves the resource to its Downloads
-folder using the tab's session. Read `download.savePath` and `download.state`.
-`completed` means the file is ready. With `started`, check Downloads for
-completion before using the file. Use `click` for buttons that generate a file.
+For HTTP(S) links and images the browser uses the tab's session and saves the
+resource in its Downloads folder. Read `download.savePath` and `download.state`
+from the JSON. With `completed` the file is ready. With `started` check Downloads
+for completion before using it. A name collision can change the saved filename.
+
+Use `click` for export buttons and links that trigger a download themselves.
+On older installations check `patcher browser download --help`. If the command
+is unavailable or the desktop reports it needs an update, direct saving of
+inline images requires a newer build.
 
 ## A loaded page is not a ready page
 
@@ -263,7 +271,7 @@ because a grant that admits nothing is a grant to revoke rather than to issue:
 | `off`      | Nothing. The default, and the setting's only — not a grant level.        |
 | `read`     | Tabs, page text and structure, screenshots, console and network logs.    |
 | `browse`   | The above, plus tabs of your own: open, close, navigate.                 |
-| `interact` | The above, plus clicking, typing, scrolling and answering page dialogs.  |
+| `interact` | Adds clicks, typing, scrolling, dialogs, uploads and downloads.          |
 | `full`     | The above, plus cookies and site storage, page JavaScript, and recording. |
 
 Ask for the lowest one that does the job. `read` is enough when the user is
